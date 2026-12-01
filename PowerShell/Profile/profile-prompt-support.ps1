@@ -2,8 +2,10 @@
 # Description   : Provide prompt, Git, and environment support functions.
 # Context       : Personal PowerShell profile feature initialization.
 # Author        : Greg Tate & coding agent
-# Last Modified : 2026-11-11
+# Last Modified : 2026-12-01
 # Revision History:
+#   2026-12-01 - Define the AI commit model in top-level profile configuration.
+#   2026-12-01 - Use the latest Gemini Hydrogen model for AI commit messages.
 #   2026-11-11 - Share each prompt's Git worktree check across initializers.
 #   2026-11-11 - Resolve prompt variables without importing Utility.
 #   2026-11-11 - Trace Python environment label resolution.
@@ -12,6 +14,9 @@
 #   2026-11-11 - Trace Git discovery and Posh-Git initialization during first prompt.
 #   2026-11-11 - Extract feature from the PowerShell profile.
 # ---------------------------------------------------------------------------
+
+# Model used when generating Git commit messages through OpenRouter.
+$script:AICommitModel = '~google/gemini-hydrogen-latest'
 
 #region PROMPT AND GIT SUPPORT FUNCTIONS
 
@@ -203,8 +208,9 @@ function Initialize-AICommitEnvironment {
 		return
 	}
 
+	# Configure OpenRouter for AI-generated Git commit messages.
 	$env:AI_COMMIT_BASE_URL = 'https://openrouter.ai/api/v1'
-	$env:AI_COMMIT_MODEL = 'google/gemini-2.5-flash'
+	$env:AI_COMMIT_MODEL = $script:AICommitModel
 
 	if (-not $script:AICommitKeyLoadAttempted) {
 		$script:AICommitKeyLoadAttempted = $true

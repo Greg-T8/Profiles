@@ -117,9 +117,12 @@
   "chat.agent.enabled": true,
   "chat.agent.maxRequests": 200,
   "chat.agent.thinking.generateTitles": true,
+  "chat.agentHost.githubMcpServer.enabled": false,  // Disabled due to Codex "MCP authentication required" message.
+  "chat.agentSessions.showExternal": "recent",
   "chat.agentSkillsLocations": {
     "~/LocalCode/Agent-Toolkit/skills": true
   },
+  "chat.agentsWindowBanner.enabled": false,
   "chat.checkpoints.enabled": true,
   "chat.editing.confirmEditRequestRemoval": false,
   "chat.editor.codex.preferAgentHost": true,
@@ -130,6 +133,7 @@
   "chat.mcp.gallery.enabled": true,
   "chat.notifyWindowOnResponseReceived": "off",
   "chat.requestQueuing.defaultAction": "steer",
+  "chat.titleBar.openInAgentsWindow.enabled": true,
   "chat.tools.autoExpandFailures": true,
   "chat.tools.terminal.autoApprove": {},
   "chat.tools.urls.autoApprove": {
@@ -158,6 +162,7 @@
     }
   },
   "chat.viewProgressBadge.enabled": true,
+  "chat.viewSessions.orientation": "stacked",
   "chatgpt.followUpQueueMode": "steer",
   "dashboard.displayProjectPath": true,
   "dashboard.openOnStartup": "empty workspace",
@@ -203,11 +208,11 @@
           "path": "c:\\Users\\gregt\\LocalCode\\Projects\\Azure_Naming_Tool\\github_action_logs\\Azure_Naming_Tool.code-workspace"
         },
         {
-          "isGitRepo": true,
+          "color": "#97CD2D",
           "id": "prodev9urrgm7bumt8eyyqr",
+          "isGitRepo": true,
           "name": "ProDev",
-          "path": "c:\\Users\\gregt\\LocalCode\\Learning\\ProDev\\ProDev.code-workspace",
-          "color": "#97CD2D"
+          "path": "c:\\Users\\gregt\\LocalCode\\Learning\\ProDev\\ProDev.code-workspace"
         }
       ]
     },
@@ -293,11 +298,11 @@
       "id": "clientsacck9xha7mm66b5q8",
       "projects": [
         {
-          "isGitRepo": true,
+          "color": "#00b3e2",
           "id": "quisitivetemplatesxypt88f08mt8jgi1q",
+          "isGitRepo": true,
           "name": "Deliverable Accelerator",
-          "path": "c:\\Users\\gregt\\OneDrive - Quisitive\\Deliverable_Accelerator\\Deliverable_Accelerator.code-workspace",
-          "color": "#00b3e2"
+          "path": "c:\\Users\\gregt\\OneDrive - Quisitive\\Deliverable_Accelerator\\Deliverable_Accelerator.code-workspace"
         },
         {
           "color": "#041C2C",
@@ -557,6 +562,7 @@
   "explorer.confirmDelete": false,
   "explorer.confirmDragAndDrop": false,
   "explorer.confirmPasteNative": false,
+  "explorer.incrementalNaming": "disabled",
   "explorer.sortOrder": "default",
   "extensions.experimental.affinity": {
     "asvetliakov.vscode-neovim": 1,
@@ -883,13 +889,13 @@
   ],
   "sshfs.configs": [
     {
-      "name": "hermes-ubuntu",
-      "label": "Hermes Ubuntu",
       "host": "192.168.1.218",
+      "label": "Hermes Ubuntu",
+      "name": "hermes-ubuntu",
       "port": 22,
-      "username": "gtate",
+      "privateKeyPath": "$OneDriveConsumer/Apps/ssh/id_ed25519_gregt8_gmail",
       "root": "/home/gtate/.hermes",
-      "privateKeyPath": "$OneDriveConsumer/Apps/ssh/id_ed25519_gregt8_gmail"
+      "username": "gtate"
     }
   ],
   "terminal.integrated.commandsToSkipShell": [
@@ -1076,6 +1082,7 @@
   "workbench.panel.defaultLocation": "right",
   "workbench.productIconTheme": "fluent-icons",
   "workbench.sash.size": 1,
+  "workbench.secondarySideBar.defaultVisibility": "hidden",
   "workbench.settings.alwaysShowAdvancedSettings": true,
   "workbench.settings.applyToAllProfiles": [
     "@azure.argTenant",
@@ -1340,11 +1347,5 @@
   "workbench.tips.enabled": true,
   "workbench.view.showQuietly": {
     "workbench.panel.output": true
-  },
-  "workbench.secondarySideBar.defaultVisibility": "hidden",
-  "chat.titleBar.openInAgentsWindow.enabled": true,
-  "chat.agentSessions.showExternal": "recent",
-  "chat.viewSessions.orientation": "stacked",
-  "explorer.incrementalNaming": "disabled",
-  "chat.agentsWindowBanner.enabled": false
+  }
 }
