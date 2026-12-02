@@ -2,8 +2,9 @@
 # Description   : Provide prompt, Git, and environment support functions.
 # Context       : Personal PowerShell profile feature initialization.
 # Author        : Greg Tate & coding agent
-# Last Modified : 2026-12-01
+# Last Modified : 2026-12-02
 # Revision History:
+#   2026-12-02 - Switch AI commit messages to the latest Gemini Flash model.
 #   2026-12-01 - Define the AI commit model in top-level profile configuration.
 #   2026-12-01 - Use the latest Gemini Hydrogen model for AI commit messages.
 #   2026-11-11 - Share each prompt's Git worktree check across initializers.
@@ -16,7 +17,7 @@
 # ---------------------------------------------------------------------------
 
 # Model used when generating Git commit messages through OpenRouter.
-$script:AICommitModel = '~google/gemini-hydrogen-latest'
+$script:AICommitModel = '~google/gemini-flash-latest'
 
 #region PROMPT AND GIT SUPPORT FUNCTIONS
 
