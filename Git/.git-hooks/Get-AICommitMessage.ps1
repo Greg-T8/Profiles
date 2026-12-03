@@ -11,10 +11,12 @@ standard output.
 Personal Git workflow - bounded API commit-message generation.
 
 .AUTHOR
-Greg Tate
+Greg Tate & coding agent
 
 .NOTES
-Program: Get-AICommitMessage.ps1
+Last Modified: 2026-12-03
+Revision History:
+  2026-12-03 - Raise the full-diff prompt limit to 100,000 characters.
 #>
 
 [CmdletBinding()]
@@ -32,7 +34,7 @@ param(
 
 #region CONFIGURATION
 # Limits that preserve the direct fast path and bound the summary fallback.
-$DirectPromptMaxChars = 24000
+$DirectPromptMaxChars = 100000
 $SummaryMaxChars = 16000
 #endregion
 
