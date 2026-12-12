@@ -4,6 +4,8 @@
 # Author        : Greg Tate, with help from a coding agent
 # Last Modified : 2026-12-12
 # Revision History:
+#   2026-12-12 - Allow the Git add shortcut to stage selected paths.
+#   2026-12-12 - Make Git command previews opt-in and add explicit path filtering.
 #   2026-12-12 - Rename worktree status and inventory aliases.
 #   2026-12-12 - Rename branch and worktree shortcuts to gb and gw.
 #   2026-12-12 - Add branch and worktree exploration shortcuts.
@@ -121,27 +123,157 @@ Write-ProfileTime ('After first alias (Utility loaded: {0})' -f [bool](Get-Modul
 
 
 # Git aliases
-# Forward the Git status shortcut to git.exe while preserving optional arguments.
+# Separate shortcut controls from native Git arguments without binding Git's short flags.
+function Get-GitShortcutOption {
+    param(
+        [object[]]$InputArguments,
+        [switch]$AllowPath,
+        [switch]$AllowPlain
+    )
+
+    # Keep native arguments and requested pathspecs in their original order.
+    $gitArguments = [System.Collections.Generic.List[object]]::new()
+    $gitPaths     = [System.Collections.Generic.List[string]]::new()
+    $previewStyle = ''
+    $usePlainLog  = $false
+    $literalTail  = $false
+
+    # Stop interpreting shortcut controls after the caller's explicit Git separator.
+    for ($index = 0; $index -lt $InputArguments.Count; $index++) {
+        $argument = $InputArguments[$index]
+        if ($literalTail) {
+            $gitArguments.Add($argument)
+        }
+        elseif ($argument -eq '--') {
+            if ($gitPaths.Count) {
+                throw "Use either -Path or '--', not both."
+            }
+            $gitArguments.Add($argument)
+            $literalTail = $true
+        }
+        elseif ($argument -eq '-ShowCommand') {
+            $previewStyle = 'PowerShell'
+        }
+        elseif ($argument -eq '-ShowShellCommand') {
+            $previewStyle = 'Shell'
+        }
+        elseif ($AllowPlain -and $argument -eq '-Plain') {
+            $usePlainLog = $true
+        }
+        elseif ($AllowPath -and $argument -eq '-Path') {
+            # Refuse an empty path list so a scoped commit cannot fall back to a normal commit.
+            $index++
+            if ($index -ge $InputArguments.Count) {
+                throw '-Path requires at least one path.'
+            }
+            $pathValues = @($InputArguments[$index])
+            if (!$pathValues.Count) {
+                throw '-Path requires at least one path.'
+            }
+            foreach ($pathValue in [string[]]$pathValues) {
+                if ([string]::IsNullOrEmpty($pathValue) -or $pathValue.StartsWith('-')) {
+                    throw "-Path requires a path. Prefix paths starting with a dash with './'."
+                }
+                $gitPaths.Add($pathValue)
+            }
+        }
+        else {
+            $gitArguments.Add($argument)
+        }
+    }
+
+    # Append explicit pathspecs without checking whether they still exist on disk.
+    if ($gitPaths.Count) {
+        $gitArguments.Add('--')
+        $gitArguments.AddRange([object[]]$gitPaths.ToArray())
+    }
+    [pscustomobject]@{
+        GitArguments = $gitArguments.ToArray()
+        PreviewStyle = $previewStyle
+        UsePlainLog  = $usePlainLog
+    }
+}
+
+# Print a copyable command in the requested syntax, wrapping only between arguments.
+function Show-GitShortcutCommand {
+    param(
+        [object[]]$GitArguments,
+        [string]$PreviewStyle
+    )
+
+    # Keep previews off the success stream and disabled unless requested.
+    if (!$PreviewStyle) { return }
+    $continuation = [char]96
+    $quotePattern = '[''\u2018-\u201B]'
+    $quoteEscape  = '$0$0'
+    if ($PreviewStyle -eq 'Shell') {
+        $continuation = '\'
+        $quotePattern = "'"
+        $quoteEscape  = "'\''"
+    }
+
+    # Keep shell-sensitive characters literal in the printed command.
+    $commandLine = 'git'
+    foreach ($argument in $GitArguments) {
+        $token = [string]$argument
+        if ($token -notmatch '\A[a-zA-Z0-9_./:+=-]+\z') {
+            $token = "'" + ($token -replace $quotePattern, $quoteEscape) + "'"
+        }
+
+        # Reserve room for the continuation marker on wrapped lines.
+        if ($commandLine.Length + 1 + $token.Length -gt 98 -and $commandLine.Length -gt 4) {
+            Write-Host "$commandLine $continuation"
+            $commandLine = "    $token"
+        }
+        else {
+            $commandLine += " $token"
+        }
+    }
+    Write-Host $commandLine
+}
+
+# Run a native Git shortcut with its existing defaults and optional command preview.
+function Invoke-GitShortcut {
+    param(
+        [string[]]$Prefix,
+        [object[]]$InputArguments,
+        [string[]]$Suffix = @(),
+        [string[]]$DefaultArguments = @(),
+        [switch]$AllowPath
+    )
+
+    # Pass native Git arguments through untouched after processing shortcut controls.
+    $options = Get-GitShortcutOption -InputArguments $InputArguments -AllowPath:$AllowPath
+    $shortcutArguments = $options.GitArguments
+    if ($shortcutArguments.Count -eq 0) {
+        $shortcutArguments = $DefaultArguments
+    }
+    $gitArguments = $Prefix + $shortcutArguments + $Suffix
+    Show-GitShortcutCommand -GitArguments $gitArguments -PreviewStyle $options.PreviewStyle
+    git @gitArguments
+}
+
+# Show Git status for the repository or an explicitly selected set of paths.
 function Invoke-GitStatus {
-	git status @args
+    Invoke-GitShortcut -Prefix 'status' -InputArguments $args -AllowPath
 }
 . $script:ProfileAliasWriter -ProfileAliasName gs -ProfileAliasValue Invoke-GitStatus
 
-# Stage the current directory with the Git add shortcut.
+# Stage the current directory by default, or stage only the paths supplied.
 function Invoke-GitAdd {
-	git add .
+    Invoke-GitShortcut -Prefix 'add' -InputArguments $args -DefaultArguments '.' -AllowPath
 }
 . $script:ProfileAliasWriter -ProfileAliasName ga -ProfileAliasValue Invoke-GitAdd
 
-# Forward the Git diff shortcut to git.exe while preserving optional arguments.
+# Show a native Git diff, optionally limited to explicit paths.
 function Invoke-GitDiff {
-	git diff @args
+    Invoke-GitShortcut -Prefix 'diff' -InputArguments $args -AllowPath
 }
 . $script:ProfileAliasWriter -ProfileAliasName gd -ProfileAliasValue Invoke-GitDiff
 
-# Forward the Git commit shortcut to git.exe while preserving optional arguments.
+# Run a native Git commit, with a file-scoped commit only when paths are supplied.
 function Invoke-GitCommit {
-	git commit @args
+    Invoke-GitShortcut -Prefix 'commit' -InputArguments $args -AllowPath
 }
 . $script:ProfileAliasWriter -ProfileAliasName gco -ProfileAliasValue Invoke-GitCommit
 
@@ -157,81 +289,69 @@ function Invoke-GitFetch {
 }
 . $script:ProfileAliasWriter -ProfileAliasName gf -ProfileAliasValue Invoke-GitFetch
 
-# Display and run Git log with the preferred 20-commit all-reference format by default.
+# Show Git history in the preferred 20-commit all-reference format by default.
 function Invoke-GitLog {
-    $gitLogArguments = @($args)
-    $usePlainLog = $false
+    $options = Get-GitShortcutOption -InputArguments $args -AllowPath -AllowPlain
+    $gitLogCommandArguments = $options.GitArguments
 
-    # Allow the caller to omit the default graph options for focused log queries.
-    if ($gitLogArguments -contains '-Plain') {
-        $usePlainLog = $true
-        $gitLogArguments = @($gitLogArguments | Where-Object { $_ -ne '-Plain' })
-    }
-
-    if ($usePlainLog) {
-        $gitLogCommandArguments = @($gitLogArguments)
-    }
-    else {
+    # Keep the graph format unless the caller requests plain Git log.
+    if (!$options.UsePlainLog) {
         $gitLogCommandArguments = @(
             '--graph'
             '--all'
             '-20'
             "--date=format-local:%Y-%m-%d %I:%M %p"
             "--pretty=format:%C(#E5C07B)%h%Creset  %C(#61AFEF)%ad%Creset  %C(#ABB2BF)%s%Creset %C(auto)%d%Creset"
-        ) + @($gitLogArguments)
+        ) + $gitLogCommandArguments
     }
 
     # Restore Git's revision/path separator when PowerShell consumes the caller's -- token.
-    for ($gitArgumentIndex = 0; $gitArgumentIndex -lt $gitLogCommandArguments.Count; $gitArgumentIndex++) {
-        if (Test-Path -LiteralPath $gitLogCommandArguments[$gitArgumentIndex] -PathType Leaf) {
-            $gitLogCommandArguments = @($gitLogCommandArguments | Select-Object -First $gitArgumentIndex) +
-                @('--') +
-                @($gitLogCommandArguments | Select-Object -Skip $gitArgumentIndex)
-            break
+    if ($gitLogCommandArguments -notcontains '--') {
+        for ($gitArgumentIndex = 0; $gitArgumentIndex -lt $gitLogCommandArguments.Count; $gitArgumentIndex++) {
+            if (Test-Path -LiteralPath $gitLogCommandArguments[$gitArgumentIndex] -PathType Leaf) {
+                $gitLogCommandArguments = @($gitLogCommandArguments | Select-Object -First $gitArgumentIndex) +
+                    @('--') +
+                    @($gitLogCommandArguments | Select-Object -Skip $gitArgumentIndex)
+                break
+            }
         }
     }
 
-    # Show the effective command in reusable PowerShell-style quoting before Git output.
-    $displayArguments = $gitLogCommandArguments | ForEach-Object { "'$(($_ -replace "'", "''"))'" }
-    Write-Host ("git log {0}" -f ($displayArguments -join ' '))
+    # Keep the optional preview separate from Git's log output.
+    Show-GitShortcutCommand -GitArguments (@('log') + $gitLogCommandArguments) -PreviewStyle $options.PreviewStyle
     git log @gitLogCommandArguments
 }
 . $script:ProfileAliasWriter -ProfileAliasName gil -ProfileAliasValue Invoke-GitLog
 
 # Show branch tracking details and forward additional Git branch options.
 function Invoke-GitBranch {
-    $branchArguments = @('-vv') + @($args)
-    $displayArguments = $branchArguments | ForEach-Object { "'$(($_ -replace "'", "''"))'" }
-    Write-Host ("git branch {0}" -f ($displayArguments -join ' '))
-    git branch @branchArguments
+    Invoke-GitShortcut -Prefix @('branch', '-vv') -InputArguments $args
 }
 . $script:ProfileAliasWriter -ProfileAliasName gb -ProfileAliasValue Invoke-GitBranch
 
 # Show worktree details and forward additional worktree list options.
 function Invoke-GitWorktree {
-    $worktreeArguments = @('list', '--verbose') + @($args)
-    $displayArguments = $worktreeArguments | ForEach-Object { "'$(($_ -replace "'", "''"))'" }
-    Write-Host ("git worktree {0}" -f ($displayArguments -join ' '))
-    git worktree @worktreeArguments
+    Invoke-GitShortcut -Prefix @('worktree', 'list', '--verbose') -InputArguments $args
 }
 . $script:ProfileAliasWriter -ProfileAliasName gw -ProfileAliasValue Invoke-GitWorktree
 
 # Show local branches and their worktree paths in the Git log color palette.
 function Show-GitWorktreeInventory {
     $inventoryArguments = @(
+        'for-each-ref'
         '--sort=-committerdate'
         '--format=%(color:#E5C07B)%(objectname:short)%(color:reset)  %(color:#61AFEF)%(committerdate:format-local:%Y-%m-%d %I:%M %p)%(color:reset)  %(color:#C678DD)%(refname:short)%(color:reset)  %(worktreepath)'
-    ) + @($args) + @('refs/heads')
-    $displayArguments = $inventoryArguments | ForEach-Object { "'$(($_ -replace "'", "''"))'" }
-    Write-Host ("git for-each-ref {0}" -f ($displayArguments -join ' '))
-    git for-each-ref @inventoryArguments
+    )
+    Invoke-GitShortcut -Prefix $inventoryArguments -InputArguments $args -Suffix 'refs/heads'
 }
 . $script:ProfileAliasWriter -ProfileAliasName gwl -ProfileAliasValue Show-GitWorktreeInventory
 
 # Show the compact Git status of each accessible worktree.
 function Show-GitWorktreeStatus {
-    Write-Host "git -c core.quotePath=false worktree list --porcelain"
-    $worktreeList = @(git -c core.quotePath=false worktree list --porcelain)
+    $options = Get-GitShortcutOption -InputArguments $args
+    $listArguments = @('-c', 'core.quotePath=false', 'worktree', 'list', '--porcelain')
+    Show-GitShortcutCommand -GitArguments $listArguments -PreviewStyle $options.PreviewStyle
+    $worktreeList = @(git @listArguments)
     if ($LASTEXITCODE -ne 0) { return }
 
     # Query each path reported by Git without changing the current location.
@@ -242,9 +362,12 @@ function Show-GitWorktreeStatus {
                 Write-Warning "Skipping Git-quoted worktree path: $worktreePath"
                 continue
             }
-            $displayPath = $worktreePath -replace "'", "''"
-            Write-Host "git -C '$displayPath' status --short --branch"
-            git -C $worktreePath status --short --branch
+            $statusArguments = @('-C', $worktreePath, 'status', '--short', '--branch')
+            if (!$options.PreviewStyle) {
+                Write-Host $worktreePath
+            }
+            Show-GitShortcutCommand -GitArguments $statusArguments -PreviewStyle $options.PreviewStyle
+            git @statusArguments
         }
     }
 }
