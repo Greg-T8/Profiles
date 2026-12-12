@@ -2,8 +2,16 @@
 # Description   : Configure profile aliases and Git shortcuts.
 # Context       : Personal PowerShell profile feature initialization.
 # Author        : Greg Tate, with help from a coding agent
-# Last Modified : 2026-11-27
+# Last Modified : 2026-12-12
 # Revision History:
+#   2026-12-12 - Rename worktree status and inventory aliases.
+#   2026-12-12 - Rename branch and worktree shortcuts to gb and gw.
+#   2026-12-12 - Add branch and worktree exploration shortcuts.
+#   2026-12-12 - Preserve Git path arguments when PowerShell consumes --.
+#   2026-12-12 - Remove author email from the Git log format.
+#   2026-12-12 - Use the preferred 20-commit local-time Git log format.
+#   2026-12-12 - Set the Git log shortcut to a seven-day custom graph view.
+#   2026-12-12 - Add a configurable Git log shortcut.
 #   2026-11-27 - Add the Git add-commit-push shortcut.
 #   2026-11-27 - Add the Git fetch shortcut.
 #   2026-11-24 - Add the skills-atlas CLI alias.
@@ -23,6 +31,9 @@
 # gd = Invoke-GitDiff                gco = Invoke-GitCommit
 # gpu = Invoke-GitPush               gf = Invoke-GitFetch
 # gca = Invoke-GitCommitAddPush      sgr = Set-GitRepoRoot
+# gil = Invoke-GitLog
+# gb = Invoke-GitBranch              gw = Invoke-GitWorktree
+# gwl = Show-GitWorktreeInventory    gws = Show-GitWorktreeStatus
 # ghel = Show-GhFailedRunLog         adel = Show-AdoFailedRunLog
 # dex = DockerExec                   dil = DockerImageList
 # dcl = DockerContainerList          regctl = RegCtlCmd
@@ -145,6 +156,99 @@ function Invoke-GitFetch {
 	git fetch @args
 }
 . $script:ProfileAliasWriter -ProfileAliasName gf -ProfileAliasValue Invoke-GitFetch
+
+# Display and run Git log with the preferred 20-commit all-reference format by default.
+function Invoke-GitLog {
+    $gitLogArguments = @($args)
+    $usePlainLog = $false
+
+    # Allow the caller to omit the default graph options for focused log queries.
+    if ($gitLogArguments -contains '-Plain') {
+        $usePlainLog = $true
+        $gitLogArguments = @($gitLogArguments | Where-Object { $_ -ne '-Plain' })
+    }
+
+    if ($usePlainLog) {
+        $gitLogCommandArguments = @($gitLogArguments)
+    }
+    else {
+        $gitLogCommandArguments = @(
+            '--graph'
+            '--all'
+            '-20'
+            "--date=format-local:%Y-%m-%d %I:%M %p"
+            "--pretty=format:%C(#E5C07B)%h%Creset  %C(#61AFEF)%ad%Creset  %C(#ABB2BF)%s%Creset %C(auto)%d%Creset"
+        ) + @($gitLogArguments)
+    }
+
+    # Restore Git's revision/path separator when PowerShell consumes the caller's -- token.
+    for ($gitArgumentIndex = 0; $gitArgumentIndex -lt $gitLogCommandArguments.Count; $gitArgumentIndex++) {
+        if (Test-Path -LiteralPath $gitLogCommandArguments[$gitArgumentIndex] -PathType Leaf) {
+            $gitLogCommandArguments = @($gitLogCommandArguments | Select-Object -First $gitArgumentIndex) +
+                @('--') +
+                @($gitLogCommandArguments | Select-Object -Skip $gitArgumentIndex)
+            break
+        }
+    }
+
+    # Show the effective command in reusable PowerShell-style quoting before Git output.
+    $displayArguments = $gitLogCommandArguments | ForEach-Object { "'$(($_ -replace "'", "''"))'" }
+    Write-Host ("git log {0}" -f ($displayArguments -join ' '))
+    git log @gitLogCommandArguments
+}
+. $script:ProfileAliasWriter -ProfileAliasName gil -ProfileAliasValue Invoke-GitLog
+
+# Show branch tracking details and forward additional Git branch options.
+function Invoke-GitBranch {
+    $branchArguments = @('-vv') + @($args)
+    $displayArguments = $branchArguments | ForEach-Object { "'$(($_ -replace "'", "''"))'" }
+    Write-Host ("git branch {0}" -f ($displayArguments -join ' '))
+    git branch @branchArguments
+}
+. $script:ProfileAliasWriter -ProfileAliasName gb -ProfileAliasValue Invoke-GitBranch
+
+# Show worktree details and forward additional worktree list options.
+function Invoke-GitWorktree {
+    $worktreeArguments = @('list', '--verbose') + @($args)
+    $displayArguments = $worktreeArguments | ForEach-Object { "'$(($_ -replace "'", "''"))'" }
+    Write-Host ("git worktree {0}" -f ($displayArguments -join ' '))
+    git worktree @worktreeArguments
+}
+. $script:ProfileAliasWriter -ProfileAliasName gw -ProfileAliasValue Invoke-GitWorktree
+
+# Show local branches and their worktree paths in the Git log color palette.
+function Show-GitWorktreeInventory {
+    $inventoryArguments = @(
+        '--sort=-committerdate'
+        '--format=%(color:#E5C07B)%(objectname:short)%(color:reset)  %(color:#61AFEF)%(committerdate:format-local:%Y-%m-%d %I:%M %p)%(color:reset)  %(color:#C678DD)%(refname:short)%(color:reset)  %(worktreepath)'
+    ) + @($args) + @('refs/heads')
+    $displayArguments = $inventoryArguments | ForEach-Object { "'$(($_ -replace "'", "''"))'" }
+    Write-Host ("git for-each-ref {0}" -f ($displayArguments -join ' '))
+    git for-each-ref @inventoryArguments
+}
+. $script:ProfileAliasWriter -ProfileAliasName gwl -ProfileAliasValue Show-GitWorktreeInventory
+
+# Show the compact Git status of each accessible worktree.
+function Show-GitWorktreeStatus {
+    Write-Host "git -c core.quotePath=false worktree list --porcelain"
+    $worktreeList = @(git -c core.quotePath=false worktree list --porcelain)
+    if ($LASTEXITCODE -ne 0) { return }
+
+    # Query each path reported by Git without changing the current location.
+    foreach ($worktreeLine in $worktreeList) {
+        if ($worktreeLine -like 'worktree *') {
+            $worktreePath = $worktreeLine.Substring(9)
+            if ($worktreePath.StartsWith('"')) {
+                Write-Warning "Skipping Git-quoted worktree path: $worktreePath"
+                continue
+            }
+            $displayPath = $worktreePath -replace "'", "''"
+            Write-Host "git -C '$displayPath' status --short --branch"
+            git -C $worktreePath status --short --branch
+        }
+    }
+}
+. $script:ProfileAliasWriter -ProfileAliasName gws -ProfileAliasValue Show-GitWorktreeStatus
 
 # Stage changes, create a commit, and push it using native Git commands.
 function Invoke-GitCommitAddPush {
