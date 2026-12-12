@@ -4,6 +4,7 @@
 # Author        : Greg Tate, with help from a coding agent
 # Last Modified : 2026-12-12
 # Revision History:
+#   2026-12-12 - Add the cc alias for Clear-Host.
 #   2026-12-12 - Add a formatted Git reflog shortcut.
 #   2026-12-12 - Add the gittip alias for on-demand tips.
 #   2026-12-12 - Add examples for the Git session tip.
@@ -25,13 +26,14 @@
 # ---------------------------------------------------------------------------
 
 # Alias reference: alias = command
-# ll = Get-ChildItem                 cfj = ConvertFrom-Json
-# gim = Get-InstalledModule          rdn = Resolve-DNSName
-# uap = Use-AzProfile                ugp = Use-MgProfile
-# gcap = Get-CurrentAzProfile        gcgp = Get-CurrentMgProfile
-# uaps = Use-AzProfileSubscription   gbs = Get-BillingSubscriptions
-# td = Get-TimeDifference            tf = terraform
-# he = herdr                         nv = nvim
+# cc = Clear-Host                    ll = Get-ChildItem
+# cfj = ConvertFrom-Json             gim = Get-InstalledModule
+# rdn = Resolve-DNSName              uap = Use-AzProfile
+# ugp = Use-MgProfile                gcap = Get-CurrentAzProfile
+# gcgp = Get-CurrentMgProfile        uaps = Use-AzProfileSubscription
+# gbs = Get-BillingSubscriptions     td = Get-TimeDifference
+# tf = terraform                     he = herdr
+# nv = nvim
 # gs = Invoke-GitStatus              ga = Invoke-GitAdd
 # gd = Invoke-GitDiff                gco = Invoke-GitCommit
 # gpu = Invoke-GitPush               gf = Invoke-GitFetch
@@ -125,6 +127,7 @@ Write-ProfileTime 'After alias helper definition'
 
 # Dot-source the helper so its aliases remain in the profile scope.
 Write-ProfileTime ('Before first alias (Utility loaded: {0})' -f [bool](Get-Module -Name Microsoft.PowerShell.Utility))
+. $script:ProfileAliasWriter -ProfileAliasName cc -ProfileAliasValue Clear-Host
 . $script:ProfileAliasWriter -ProfileAliasName ll -ProfileAliasValue Get-ChildItem -ProfileAliasForce
 Write-ProfileTime ('After first alias (Utility loaded: {0})' -f [bool](Get-Module -Name Microsoft.PowerShell.Utility))
 . $script:ProfileAliasWriter -ProfileAliasName cfj -ProfileAliasValue ConvertFrom-Json
