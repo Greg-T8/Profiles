@@ -4,6 +4,8 @@
 # Author        : Greg Tate, with help from a coding agent
 # Last Modified : 2026-12-12
 # Revision History:
+#   2026-12-12 - Add the gittip alias for on-demand tips.
+#   2026-12-12 - Add examples for the Git session tip.
 #   2026-12-12 - Allow the Git add shortcut to stage selected paths.
 #   2026-12-12 - Make Git command previews opt-in and add explicit path filtering.
 #   2026-12-12 - Rename worktree status and inventory aliases.
@@ -33,13 +35,30 @@
 # gd = Invoke-GitDiff                gco = Invoke-GitCommit
 # gpu = Invoke-GitPush               gf = Invoke-GitFetch
 # gca = Invoke-GitCommitAddPush      sgr = Set-GitRepoRoot
-# gil = Invoke-GitLog
+# gil = Invoke-GitLog                gittip = Show-GitSessionTip
 # gb = Invoke-GitBranch              gw = Invoke-GitWorktree
 # gwl = Show-GitWorktreeInventory    gws = Show-GitWorktreeStatus
 # ghel = Show-GhFailedRunLog         adel = Show-AdoFailedRunLog
 # dex = DockerExec                   dil = DockerImageList
 # dcl = DockerContainerList          regctl = RegCtlCmd
 # sa = skills-atlas
+
+# Keep one pool of copyable Git examples for automatic and on-demand tips.
+$script:ProfileGitSessionTips = @(
+    'gs -sb  |  Show compact status with branch and tracking info.'
+    'gd --staged  |  Review exactly what is staged for commit.'
+    'gd --stat  |  Summarize unstaged changes by file.'
+    'ga --dry-run .  |  See what would be staged under the current directory.'
+    'gco --dry-run  |  Check what would be included in a commit.'
+    'gil -5  |  Show up to five commits in the all-refs graph.'
+    'gil -Plain -5 --oneline  |  Show the last five commits on the current branch.'
+    'gb --merged  |  Show local branches already merged into HEAD.'
+    'gwl --count=5  |  Show the five most recently committed local branches and their worktrees.'
+    'gws  |  Check branch and working-tree status across worktrees.'
+    'git reflog -5  |  Show five recent moves of HEAD in this worktree.'
+    'git show --stat HEAD  |  See which files the current commit changed.'
+    'git stash list  |  List saved stashes without applying them.'
+)
 
 #region ALIASES
 
@@ -123,6 +142,13 @@ Write-ProfileTime ('After first alias (Utility loaded: {0})' -f [bool](Get-Modul
 
 
 # Git aliases
+# Display a random Git example without running it.
+function Show-GitSessionTip {
+    $gitSessionTip = Get-Random -InputObject $script:ProfileGitSessionTips
+    Write-Host "Git tip: $gitSessionTip" -ForegroundColor Yellow
+}
+. $script:ProfileAliasWriter -ProfileAliasName gittip -ProfileAliasValue Show-GitSessionTip
+
 # Separate shortcut controls from native Git arguments without binding Git's short flags.
 function Get-GitShortcutOption {
     param(

@@ -2,8 +2,10 @@
 # Description   : Define the interactive PowerShell prompt.
 # Context       : Personal PowerShell profile feature initialization.
 # Author        : Greg Tate & coding agent
-# Last Modified : 2026-11-11
+# Last Modified : 2026-12-12
 # Revision History:
+#   2026-12-12 - Share tip selection and rendering with the gittip alias.
+#   2026-12-12 - Show one yellow Git tip per PowerShell session.
 #   2026-11-11 - Share the Git worktree check during each prompt.
 #   2026-11-11 - Pass first prompt timing into Python label diagnostics.
 #   2026-11-11 - Avoid module imports for cursor output and debug detection.
@@ -36,6 +38,12 @@ function prompt {
 	if ($tracePrompt) { Write-ProfileTime 'First prompt: after Posh-Git initialization' }
 	Initialize-AICommitEnvironment -TraceTiming:$tracePrompt -ProbeCache $promptGitProbe
 	if ($tracePrompt) { Write-ProfileTime 'First prompt: after AI commit initialization' }
+
+    # Reuse the current prompt's Git check and show a tip only once per shell.
+    if ($promptGitProbe['IsWorkTree'] -and !$ExecutionContext.SessionState.PSVariable.GetValue('script:ProfileGitTipShown', $false)) {
+        Show-GitSessionTip
+        $script:ProfileGitTipShown = $true
+    }
 
 	$pythonVenvPromptText = Get-PythonVenvPromptText -TraceTiming:$tracePrompt
 	if ($tracePrompt) { Write-ProfileTime 'First prompt: after Python environment label' }
