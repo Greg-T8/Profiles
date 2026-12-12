@@ -4,6 +4,7 @@
 # Author        : Greg Tate, with help from a coding agent
 # Last Modified : 2026-12-12
 # Revision History:
+#   2026-12-12 - Add a formatted Git reflog shortcut.
 #   2026-12-12 - Add the gittip alias for on-demand tips.
 #   2026-12-12 - Add examples for the Git session tip.
 #   2026-12-12 - Allow the Git add shortcut to stage selected paths.
@@ -35,7 +36,8 @@
 # gd = Invoke-GitDiff                gco = Invoke-GitCommit
 # gpu = Invoke-GitPush               gf = Invoke-GitFetch
 # gca = Invoke-GitCommitAddPush      sgr = Set-GitRepoRoot
-# gil = Invoke-GitLog                gittip = Show-GitSessionTip
+# gil = Invoke-GitLog                gilr = Invoke-GitReflog
+# gittip = Show-GitSessionTip
 # gb = Invoke-GitBranch              gw = Invoke-GitWorktree
 # gwl = Show-GitWorktreeInventory    gws = Show-GitWorktreeStatus
 # ghel = Show-GhFailedRunLog         adel = Show-AdoFailedRunLog
@@ -55,7 +57,7 @@ $script:ProfileGitSessionTips = @(
     'gb --merged  |  Show local branches already merged into HEAD.'
     'gwl --count=5  |  Show the five most recently committed local branches and their worktrees.'
     'gws  |  Check branch and working-tree status across worktrees.'
-    'git reflog -5  |  Show five recent moves of HEAD in this worktree.'
+    'gilr -5  |  Show five recent moves of HEAD in this worktree.'
     'git show --stat HEAD  |  See which files the current commit changed.'
     'git stash list  |  List saved stashes without applying them.'
 )
@@ -348,6 +350,21 @@ function Invoke-GitLog {
     git log @gitLogCommandArguments
 }
 . $script:ProfileAliasWriter -ProfileAliasName gil -ProfileAliasValue Invoke-GitLog
+
+# Show reflog entries using the Git log shortcut's colors and local date format.
+function Invoke-GitReflog {
+    $options = Get-GitShortcutOption -InputArguments $args
+    $gitReflogArguments = @(
+        '-20'
+        '--date=format-local:%Y-%m-%d %I:%M %p'
+        '--pretty=format:%C(#E5C07B)%h%Creset  %C(#61AFEF)%ad%Creset  %C(#ABB2BF)%gd: %gs%Creset %C(auto)%d%Creset'
+    ) + $options.GitArguments
+
+    # Keep the optional preview separate from Git's reflog output.
+    Show-GitShortcutCommand -GitArguments (@('reflog') + $gitReflogArguments) -PreviewStyle $options.PreviewStyle
+    git reflog @gitReflogArguments
+}
+. $script:ProfileAliasWriter -ProfileAliasName gilr -ProfileAliasValue Invoke-GitReflog
 
 # Show branch tracking details and forward additional Git branch options.
 function Invoke-GitBranch {
