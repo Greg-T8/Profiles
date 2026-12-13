@@ -1339,7 +1339,9 @@
     "terminal.integrated.tabs.title",
     "workbench.sash.size",
     "explorer.incrementalNaming",
-    "chat.agentHost.codexAgent.enabled"
+    "chat.agentHost.codexAgent.enabled",
+    "git.detectWorktrees",
+    "chat.agentHost.claudeAgent.enabled"
   ],
   "workbench.settings.editor": "json",
   "workbench.settings.openDefaultSettings": false,
@@ -1347,5 +1349,8 @@
   "workbench.tips.enabled": true,
   "workbench.view.showQuietly": {
     "workbench.panel.output": true
-  }
+  },
+  "git.detectWorktrees": true,
+  "scm.alwaysShowRepositories": true,
+  "claudeCode.hideOnboarding": true
 }
