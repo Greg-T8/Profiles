@@ -36,3 +36,6 @@ TokenCache.dat
 
 # OneMark Config File
 OneMark/settings.config
+
+# Personal Claude rules (never committed; carried to worktrees via .worktreeinclude)
+.claude/rules/personal/
