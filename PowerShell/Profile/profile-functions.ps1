@@ -2,8 +2,10 @@
 # Description   : Provide custom interactive PowerShell profile functions.
 # Context       : Personal cross-host PowerShell profile.
 # Author        : Greg Tate & coding agent
-# Last Modified : 2026-11-11
+# Last Modified : 2026-12-13
 # Revision History:
+#   2026-12-13 - Document File History status parameters and examples.
+#   2026-12-13 - Add File History status and optional backup task start.
 #   2026-11-11 - Resolve maintenance and WSL scripts from the Profile folder.
 #   2026-11-11 - Update timing label for the renamed functions script.
 #   2026-11-11 - Measure console-attached startup and first prompt calculation.
@@ -15,6 +17,145 @@
 
 # Record when this file begins executing after PowerShell has parsed it.
 Write-ProfileTime 'profile-functions.ps1 execution started after parsing'
+
+# Report File History backup data, task state, and recent events.
+function Check-FileHistoryStatus {
+    <#
+    .SYNOPSIS
+        Reports File History backup data, task state, and recent events.
+
+    .DESCRIPTION
+        Measures files in the repository Data directory and reads the File History
+        maintenance task and event logs. Returns scan and log availability alongside
+        the results. A requested task start does not confirm backup progress.
+
+    .PARAMETER StartFileHistory
+        Requests a run of the File History maintenance scheduled task before checking status.
+
+    .PARAMETER Root
+        Specifies the repository root containing Data. Defaults to
+        K:\FileHistory\<username>\<computer name>.
+
+    .PARAMETER Hours
+        Specifies how many hours of events to query. Defaults to 1; range is 1 to 8760.
+
+    .PARAMETER MaxEventsPerLog
+        Limits the number of events returned from each log. Defaults to 50; range is 1 to 1000.
+
+    .EXAMPLE
+        cfh
+
+        Checks the default repository and events from the past hour.
+
+    .EXAMPLE
+        cfh -StartFileHistory
+
+        Requests a maintenance task run and checks the current status.
+
+    .EXAMPLE
+        cfh -Root 'K:\FileHistory\gregt\GT-100821'
+
+        Checks a specified repository root.
+
+    .EXAMPLE
+        cfh -Hours 24
+
+        Queries events from the past 24 hours.
+
+    .EXAMPLE
+        cfh -MaxEventsPerLog 100
+
+        Returns up to 100 events from each log.
+
+    .EXAMPLE
+        (cfh -Hours 24).Logs | ForEach-Object { $_.Events } | Format-List
+
+        Displays the event details from the past 24 hours.
+    #>
+    [CmdletBinding()]
+    param(
+        [switch]$StartFileHistory,
+        [string]$Root = (Join-Path "K:\FileHistory\$env:USERNAME" $env:COMPUTERNAME),
+        [ValidateRange(1, 8760)]
+        [int]$Hours = 1,
+        [ValidateRange(1, 1000)]
+        [int]$MaxEventsPerLog = 50
+    )
+
+    # Identify the configured maintenance task and request a run only when asked.
+    $taskPath = '\Microsoft\Windows\FileHistory\'
+    $taskName = 'File History (maintenance mode)'
+    $startResult = 'Not requested'
+    if ($StartFileHistory) {
+        try {
+            Start-ScheduledTask -TaskPath $taskPath -TaskName $taskName -ErrorAction Stop
+            $startResult = 'Task start requested; backup progress is not confirmed'
+        }
+        catch {
+            $startResult = "Task start failed: $($_.Exception.Message)"
+        }
+    }
+
+    # Read scheduler state independently of the backup data and event logs.
+    $taskState = try {
+        (Get-ScheduledTask -TaskPath $taskPath -TaskName $taskName -ErrorAction Stop).State.ToString()
+    }
+    catch {
+        "Unavailable: $($_.Exception.Message)"
+    }
+
+    # Measure actual backup files and flag incomplete or unavailable scans.
+    $dataPath = Join-Path $Root 'Data'
+    $fileCount = $null
+    $sizeBytes = $null
+    $scanStatus = 'Complete'
+    try {
+        $scanErrors = @()
+        $stats = Get-ChildItem -LiteralPath $dataPath -Recurse -Force -File -ErrorAction Continue -ErrorVariable +scanErrors |
+            Measure-Object -Property Length -Sum
+        $fileCount = $stats.Count
+        $sizeBytes = if ($null -eq $stats.Sum) { 0 } else { $stats.Sum }
+        if ($scanErrors.Count -gt 0) {
+            $scanStatus = "Incomplete: $($scanErrors.Count) enumeration error(s); totals may be partial"
+        }
+    }
+    catch {
+        $scanStatus = "Unavailable: $($_.Exception.Message)"
+    }
+
+    # Query both logs separately so unavailable logs are distinguishable from empty logs.
+    $since = (Get-Date).AddHours(-$Hours)
+    $logResults = foreach ($log in @('Microsoft-Windows-FileHistory-Engine/BackupLog', 'Microsoft-Windows-FileHistory-Core/WHC')) {
+        try {
+            $events = @(Get-WinEvent -FilterHashtable @{ LogName = $log; StartTime = $since } -MaxEvents $MaxEventsPerLog -ErrorAction Stop |
+                Select-Object TimeCreated, Id, LevelDisplayName, Message, @{ Name = 'EventData'; Expression = { ($_.Properties | ForEach-Object Value) -join ' | ' } })
+            [PSCustomObject]@{ LogName = $log; Status = 'OK'; Events = $events }
+        }
+        catch {
+            if ($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*') {
+                [PSCustomObject]@{ LogName = $log; Status = 'No events in the selected period'; Events = @() }
+            }
+            else {
+                [PSCustomObject]@{ LogName = $log; Status = "Unavailable: $($_.Exception.Message)"; Events = @() }
+            }
+        }
+    }
+
+    # Return structured values so callers can inspect or filter individual events.
+    [PSCustomObject]@{
+        Time        = Get-Date
+        DataPath    = $dataPath
+        ScanStatus  = $scanStatus
+        FileCount   = $fileCount
+        SizeBytes   = $sizeBytes
+        SizeGB      = if ($null -ne $sizeBytes) { [math]::Round($sizeBytes / 1GB, 2) } else { $null }
+        TaskState   = $taskState
+        StartResult = $startResult
+        EventsSince = $since
+        Logs        = @($logResults)
+    }
+}
+Write-ProfileTime 'After function: Check-FileHistoryStatus'
 
 function Set-GitRepoRoot { Set-Location (git rev-parse --show-toplevel) }
 Write-ProfileTime 'After function: Set-GitRepoRoot'

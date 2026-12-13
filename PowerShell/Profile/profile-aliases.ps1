@@ -2,8 +2,10 @@
 # Description   : Configure profile aliases and Git shortcuts.
 # Context       : Personal PowerShell profile feature initialization.
 # Author        : Greg Tate, with help from a coding agent
-# Last Modified : 2026-12-12
+# Last Modified : 2026-12-13
 # Revision History:
+#   2026-12-13 - Rename the File History status alias to cfh.
+#   2026-12-13 - Add the cfs alias for File History status.
 #   2026-12-12 - Add the cc alias for Clear-Host.
 #   2026-12-12 - Add a formatted Git reflog shortcut.
 #   2026-12-12 - Add the gittip alias for on-demand tips.
@@ -28,6 +30,7 @@
 # Alias reference: alias = command
 # cc = Clear-Host                    ll = Get-ChildItem
 # cfj = ConvertFrom-Json             gim = Get-InstalledModule
+# cfh = Check-FileHistoryStatus
 # rdn = Resolve-DNSName              uap = Use-AzProfile
 # ugp = Use-MgProfile                gcap = Get-CurrentAzProfile
 # gcgp = Get-CurrentMgProfile        uaps = Use-AzProfileSubscription
@@ -131,6 +134,7 @@ Write-ProfileTime ('Before first alias (Utility loaded: {0})' -f [bool](Get-Modu
 . $script:ProfileAliasWriter -ProfileAliasName ll -ProfileAliasValue Get-ChildItem -ProfileAliasForce
 Write-ProfileTime ('After first alias (Utility loaded: {0})' -f [bool](Get-Module -Name Microsoft.PowerShell.Utility))
 . $script:ProfileAliasWriter -ProfileAliasName cfj -ProfileAliasValue ConvertFrom-Json
+. $script:ProfileAliasWriter -ProfileAliasName cfh -ProfileAliasValue Check-FileHistoryStatus
 . $script:ProfileAliasWriter -ProfileAliasName gim -ProfileAliasValue Get-InstalledModule
 . $script:ProfileAliasWriter -ProfileAliasName rdn -ProfileAliasValue Resolve-DNSName
 . $script:ProfileAliasWriter -ProfileAliasName uap -ProfileAliasValue Use-AzProfile
