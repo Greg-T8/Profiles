@@ -39,3 +39,6 @@ OneMark/settings.config
 
 # Personal Claude rules (never committed; carried to worktrees via .worktreeinclude)
 .claude/rules/personal/
+
+# Claude Code worktrees (local only)
+.claude/worktrees/
