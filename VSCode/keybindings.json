@@ -752,6 +752,24 @@
     "when": "terminalFocus"
   },
   {
+    // Send Herdr's previous-tab shortcut to the terminal.
+    "key": "ctrl+alt+h",
+    "command": "workbench.action.terminal.sendSequence",
+    "args": {
+      "text": "\u001b[104;7u"
+    },
+    "when": "terminalFocus"
+  },
+  {
+    // Send Herdr's next-tab shortcut to the terminal.
+    "key": "ctrl+alt+l",
+    "command": "workbench.action.terminal.sendSequence",
+    "args": {
+      "text": "\u001b[108;7u"
+    },
+    "when": "terminalFocus"
+  },
+  {
     "key": "ctrl+alt+k",
     "command": "workbench.action.terminal.sendSequence",
     "args": {
