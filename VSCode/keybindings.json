@@ -751,6 +751,22 @@
     "when": "terminalFocus"
   },
   {
+    "key": "ctrl+alt+k",
+    "command": "workbench.action.terminal.sendSequence",
+    "args": {
+      "text": "\u001b[107;7u"
+    },
+    "when": "terminalFocus"
+  },
+  {
+    "key": "ctrl+alt+j",
+    "command": "workbench.action.terminal.sendSequence",
+    "args": {
+      "text": "\u001b[106;7u"
+    },
+    "when": "terminalFocus"
+  },
+  {
     "key": "alt+e",
     "command": "revealFileInOS",
     "when": "explorerViewletFocus"
