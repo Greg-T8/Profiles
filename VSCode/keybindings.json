@@ -743,10 +743,10 @@
     "when": "terminalFocus"
   },
   {
-    "key": "ctrl+[Backquote]",
+    "key": "ctrl+`",
     "command": "workbench.action.terminal.sendSequence",
     "args": {
-      "text": "\u0002"
+      "text": "\u001b[96;5u"
     },
     "when": "terminalFocus"
   },
