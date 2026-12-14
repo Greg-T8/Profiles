@@ -1,9 +1,10 @@
-﻿# ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
 # Description   : Configure interactive line editing and fuzzy finding.
 # Context       : Personal PowerShell profile feature initialization.
 # Author        : Greg Tate & coding agent
-# Last Modified : 2026-11-11
+# Last Modified : 2026-12-14
 # Revision History:
+#   2026-12-14 - Suppress transient ListView sizing warnings.
 #   2026-11-11 - Write Vi cursor sequences without loading Utility.
 #   2026-11-11 - Trace Utility module state around initial cursor output.
 #   2026-11-11 - Trace Vi cursor handler setup and initial cursor output.
@@ -42,7 +43,7 @@ if ($profileShouldConfigurePSReadLine) {
 
 	# PredictionViewStyle requires PSReadLine 2.1.0+ (PowerShell Core)
 	if ($PSVersionTable.PSEdition -eq 'Core') {
-		Set-PSReadLineOption -PredictionViewStyle ListView -ErrorAction SilentlyContinue
+		Set-PSReadLineOption -PredictionViewStyle ListView -ErrorAction SilentlyContinue -WarningAction SilentlyContinue
 	}
 
 	# Configure prediction source (edition-specific)
