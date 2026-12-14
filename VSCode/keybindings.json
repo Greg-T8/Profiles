@@ -329,7 +329,8 @@
   },
   {
     "key": "alt+v",
-    "command": "workbench.action.focusActiveEditorGroup"
+    "command": "workbench.action.focusActiveEditorGroup",
+    "when": "!terminalFocus"
   },
   {
     "key": "ctrl+shift+2",

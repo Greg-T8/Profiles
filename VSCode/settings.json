@@ -117,7 +117,7 @@
   "chat.agent.enabled": true,
   "chat.agent.maxRequests": 200,
   "chat.agent.thinking.generateTitles": true,
-  "chat.agentHost.githubMcpServer.enabled": false,  // Disabled due to Codex "MCP authentication required" message.
+  "chat.agentHost.githubMcpServer.enabled": false, // Disabled due to Codex "MCP authentication required" message.
   "chat.agentSessions.showExternal": "recent",
   "chat.agentSkillsLocations": {
     "~/LocalCode/Agent-Toolkit/skills": true
