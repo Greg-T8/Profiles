@@ -979,7 +979,6 @@
   "terminal.integrated.suggest.showStatusBar": true,
   "terminal.integrated.suggest.suggestOnTriggerCharacters": false,
   "terminal.integrated.tabs.enabled": false,
-  "terminal.integrated.tabs.hideCondition": "never",
   "terminal.integrated.tabs.showActions": "always",
   "terminal.integrated.tabs.showActiveTerminal": "always",
   "terminal.integrated.tabs.title": "${workspaceFolder}",

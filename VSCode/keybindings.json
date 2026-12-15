@@ -264,10 +264,6 @@
     "when": "accessibilityHelpIsShown && accessibleViewHasAssignedKeybindings"
   },
   {
-    "key": "shift+alt+e",
-    "command": "workbench.action.toggleSidebarVisibility"
-  },
-  {
     "key": "shift+alt+d",
     "command": "workbench.action.toggleAuxiliaryBar"
   },
@@ -289,10 +285,6 @@
   {
     "key": "alt+c",
     "command": "workbench.action.focusPanel"
-  },
-  {
-    "key": "alt+e",
-    "command": "workbench.action.focusSideBar"
   },
   {
     "key": "alt+c",
@@ -468,7 +460,7 @@
   {
     "key": "alt+c",
     "command": "openInIntegratedTerminal",
-    "when": "!editorFocus"
+    "when": "explorerViewletFocus"
   },
   {
     "key": "ctrl+shift+i",
@@ -789,5 +781,27 @@
     "key": "alt+e",
     "command": "revealFileInOS",
     "when": "explorerViewletFocus"
+  },
+  {
+    "key": "shift+alt+a",
+    "command": "-editor.action.blockComment",
+    "when": "editorTextFocus && !editorReadonly"
+  },
+  {
+    "key": "shift+alt+a",
+    "command": "workbench.action.toggleSidebarVisibility"
+  },
+  {
+    "key": "shift+alt+e",
+    "command": "workbench.action.toggleMaximizedPanel"
+  },
+  {
+    "key": "shift+alt+e",
+    "command": "-PowerShell.ExpandAlias",
+    "when": "editorTextFocus && editorLangId == 'powershell'"
+  },
+  {
+    "key": "alt+e",
+    "command": "workbench.action.focusActiveEditorGroup"
   }
 ]
