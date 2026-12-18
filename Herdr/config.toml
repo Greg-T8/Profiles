@@ -55,6 +55,7 @@ focus_pane_up = "alt+k"
 focus_pane_right = "alt+l"
 
 # Vim-style tab navigation
+new_tab = "prefix+t"
 previous_tab = "ctrl+alt+h"
 next_tab = "ctrl+alt+l"
 
