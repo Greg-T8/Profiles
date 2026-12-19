@@ -2,8 +2,9 @@
 # Description   : Configure profile aliases and Git shortcuts.
 # Context       : Personal PowerShell profile feature initialization.
 # Author        : Greg Tate, with help from a coding agent
-# Last Modified : 2026-12-13
+# Last Modified : 2026-12-19
 # Revision History:
+#   2026-12-19 - Add aliases for manually starting and monitoring File History backups.
 #   2026-12-13 - Rename the File History status alias to cfh.
 #   2026-12-13 - Add the cfs alias for File History status.
 #   2026-12-12 - Add the cc alias for Clear-Host.
@@ -31,6 +32,7 @@
 # cc = Clear-Host                    ll = Get-ChildItem
 # cfj = ConvertFrom-Json             gim = Get-InstalledModule
 # cfh = Check-FileHistoryStatus
+# sfh = Start-FileHistoryBackup       wfh = Wait-FileHistoryBackup
 # rdn = Resolve-DNSName              uap = Use-AzProfile
 # ugp = Use-MgProfile                gcap = Get-CurrentAzProfile
 # gcgp = Get-CurrentMgProfile        uaps = Use-AzProfileSubscription
@@ -135,6 +137,8 @@ Write-ProfileTime ('Before first alias (Utility loaded: {0})' -f [bool](Get-Modu
 Write-ProfileTime ('After first alias (Utility loaded: {0})' -f [bool](Get-Module -Name Microsoft.PowerShell.Utility))
 . $script:ProfileAliasWriter -ProfileAliasName cfj -ProfileAliasValue ConvertFrom-Json
 . $script:ProfileAliasWriter -ProfileAliasName cfh -ProfileAliasValue Check-FileHistoryStatus
+. $script:ProfileAliasWriter -ProfileAliasName sfh -ProfileAliasValue Start-FileHistoryBackup
+. $script:ProfileAliasWriter -ProfileAliasName wfh -ProfileAliasValue Wait-FileHistoryBackup
 . $script:ProfileAliasWriter -ProfileAliasName gim -ProfileAliasValue Get-InstalledModule
 . $script:ProfileAliasWriter -ProfileAliasName rdn -ProfileAliasValue Resolve-DNSName
 . $script:ProfileAliasWriter -ProfileAliasName uap -ProfileAliasValue Use-AzProfile

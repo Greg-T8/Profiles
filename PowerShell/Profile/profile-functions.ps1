@@ -2,8 +2,9 @@
 # Description   : Provide custom interactive PowerShell profile functions.
 # Context       : Personal cross-host PowerShell profile.
 # Author        : Greg Tate & coding agent
-# Last Modified : 2026-12-13
+# Last Modified : 2026-12-19
 # Revision History:
+#   2026-12-19 - Add manual File History backup and progress monitoring commands.
 #   2026-12-13 - Document File History status parameters and examples.
 #   2026-12-13 - Add File History status and optional backup task start.
 #   2026-11-11 - Resolve maintenance and WSL scripts from the Profile folder.
@@ -17,6 +18,144 @@
 
 # Record when this file begins executing after PowerShell has parsed it.
 Write-ProfileTime 'profile-functions.ps1 execution started after parsing'
+
+# Remove hidden formatting characters and parse File History event timestamps.
+function ConvertFrom-FHProtectedTime {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$Value
+    )
+
+    # Strip invisible format characters before parsing the event timestamp.
+    $cleanValue = $Value -replace '\p{Cf}', ''
+
+    return [datetime]::Parse(
+        $cleanValue.Trim(),
+        [Globalization.CultureInfo]::CurrentCulture
+    )
+}
+Write-ProfileTime 'After function: ConvertFrom-FHProtectedTime'
+
+# Launch the File History utility to request an immediate backup.
+function Start-FileHistoryBackup {
+    [CmdletBinding()]
+    param()
+
+    # Resolve the Windows File History manager executable.
+    $fileHistoryManager = Join-Path $env:SystemRoot 'System32\FhManagew.exe'
+
+    # Fail clearly when the Windows component is not available at the expected path.
+    if (-not (Test-Path -LiteralPath $fileHistoryManager -PathType Leaf)) {
+        throw "File History manager was not found: $fileHistoryManager"
+    }
+
+    Start-Process -FilePath $fileHistoryManager -ArgumentList '-backupnow' -PassThru
+}
+Write-ProfileTime 'After function: Start-FileHistoryBackup'
+
+# Trigger a backup and wait until protected time advances and settles.
+function Wait-FileHistoryBackup {
+    [CmdletBinding()]
+    param(
+        [ValidateRange(1, 1440)]
+        [int]$TimeoutMinutes = 15,
+        [ValidateRange(1, 3600)]
+        [int]$SettleSeconds = 30,
+        [ValidateRange(1, 60)]
+        [int]$PollSeconds = 3
+    )
+
+    # Capture the start time and most recent successful protection event as a baseline.
+    $logName = 'Microsoft-Windows-FileHistory-Core/WHC'
+    $startTime = Get-Date
+    $deadline = $startTime.AddMinutes($TimeoutMinutes)
+    $baseline = Get-WinEvent -FilterHashtable @{
+        LogName = $logName
+        Id      = 100
+    } -MaxEvents 1 -ErrorAction Stop
+    $baselineProtected = ConvertFrom-FHProtectedTime $baseline.Properties[1].Value
+    $baselineRecordId = $baseline.RecordId
+
+    Write-Host "`nFile History Backup Monitor" -ForegroundColor Cyan
+    Write-Host '---------------------------'
+    Write-Host "Started:          $startTime"
+    Write-Host "Baseline:         $baselineProtected"
+    Write-Host "Baseline Record:  $baselineRecordId"
+
+    # Start a direct backup request and retain its process ID for the user.
+    $process = Start-FileHistoryBackup
+    Write-Host "`nBackup command launched. PID: $($process.Id)" -ForegroundColor Green
+
+    # Track the newest protection timestamp and the event that produced it.
+    $latestProtected = $baselineProtected
+    $lastAdvance = $null
+    $latestRecordId = $baselineRecordId
+
+    # Poll newer events until protection advances and remains stable or the timeout expires.
+    while ((Get-Date) -lt $deadline) {
+        # Read events newer than the baseline so older history cannot be mistaken for this run.
+        $events = @(
+            Get-WinEvent -FilterHashtable @{
+                LogName = $logName
+                Id      = 100
+            } -MaxEvents 100 -ErrorAction SilentlyContinue |
+                Where-Object RecordId -gt $baselineRecordId |
+                Sort-Object RecordId
+        )
+
+        # Advance the observed protection state when a newer event reports a later timestamp.
+        foreach ($event in $events) {
+            $protected = ConvertFrom-FHProtectedTime $event.Properties[1].Value
+
+            if ($protected -gt $latestProtected) {
+                $latestProtected = $protected
+                $lastAdvance = Get-Date
+                $latestRecordId = $event.RecordId
+
+                Write-Host (
+                    '[{0}] Protection advanced: {1}' -f
+                    (Get-Date -Format 'HH:mm:ss'),
+                    $latestProtected
+                ) -ForegroundColor Yellow
+            }
+        }
+
+        # Return success only after the protected timestamp has advanced and settled.
+        if (
+            $latestProtected -gt $baselineProtected -and
+            $lastAdvance -and
+            ((Get-Date) - $lastAdvance).TotalSeconds -ge $SettleSeconds
+        ) {
+            $completed = Get-Date
+
+            return [PSCustomObject]@{
+                Result            = 'Protection advanced; settled'
+                Started           = $startTime
+                Completed         = $completed
+                Elapsed           = $completed - $startTime
+                PreviousProtected = $baselineProtected
+                CurrentProtected  = $latestProtected
+                LastEventRecordId = $latestRecordId
+            }
+        }
+
+        Start-Sleep -Seconds $PollSeconds
+    }
+
+    # Report the last observed state when no settled advance occurs before the deadline.
+    $completed = Get-Date
+    return [PSCustomObject]@{
+        Result            = 'Timed out'
+        Started           = $startTime
+        Completed         = $completed
+        Elapsed           = $completed - $startTime
+        PreviousProtected = $baselineProtected
+        CurrentProtected  = $latestProtected
+        LastEventRecordId = $latestRecordId
+    }
+}
+Write-ProfileTime 'After function: Wait-FileHistoryBackup'
 
 # Report File History backup data, task state, and recent events.
 function Check-FileHistoryStatus {
