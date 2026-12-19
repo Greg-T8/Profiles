@@ -12,9 +12,20 @@ auto_switch = false
 
 # Theme overrides
 [theme.custom]
-accent = "#61AFEF"
+accent = "#7DB8FF"  # VS Code Explorer blue. Variant A/B used #7CC4FF, variant C used cyan #4CC9E0
 active_row_bg = "#2C313A"
 selection_bg = "#3E4451"
+
+# Darker sidebar so the edge against the console is easier to see
+# Variant A: dark sidebar with a lighter panel_bg (accent #7CC4FF)
+# sidebar_bg = "#1A1D23"
+# panel_bg = "#282C34"
+
+# Variant B: deeper sidebar, no panel_bg override (accent #7CC4FF)
+# sidebar_bg = "#15171C"
+
+# Variant C (active): variant B with a cyan accent (set above)
+sidebar_bg = "#15171C"
 
 # Brighter green for status indicators
 green = "#A6E3A1"
@@ -33,6 +44,13 @@ tab_bar_right = [
 ]
 tab_bar_right_separator = " · "
 status_indicators = "symbols"
+
+# Branch names use the VS Code Explorer blue instead of the theme's pink
+[ui.sidebar.spaces]
+rows = [
+	["state_icon", "workspace"],
+	[{ token = "branch", fg = "#7DB8FF" }, "git_status"]
+]
 
 [ui.toast]
 delivery = "herdr"
