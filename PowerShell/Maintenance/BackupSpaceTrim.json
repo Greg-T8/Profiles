@@ -1,0 +1,9 @@
+{
+  "TargetDrive": "L:",
+  "ExpectedVolumeLabel": "Image Backup",
+  "BackupRoot": "L:\\GT-100821",
+  "MinimumFreePercent": 60,
+  "MinimumSetsToKeep": 1,
+  "ReminderHours": 24,
+  "NotifyOnEveryRun": true
+}
