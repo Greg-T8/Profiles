@@ -4,6 +4,7 @@
 # Author        : Greg Tate & coding agent
 # Last Modified : 2026-12-19
 # Revision History:
+#   2026-12-19 - Add Process Explorer settings backup command.
 #   2026-12-19 - Add manual File History backup and progress monitoring commands.
 #   2026-12-13 - Document File History status parameters and examples.
 #   2026-12-13 - Add File History status and optional backup task start.
@@ -295,6 +296,68 @@ function Check-FileHistoryStatus {
     }
 }
 Write-ProfileTime 'After function: Check-FileHistoryStatus'
+
+# Export the current user's Process Explorer settings to a registry file.
+function Backup-ProcessExplorerSettings {
+    <#
+    .SYNOPSIS
+        Exports the current user's Process Explorer settings.
+
+    .DESCRIPTION
+        Exports the Sysinternals Process Explorer registry key to a .reg file.
+        Process Explorer must be closed so its latest settings are saved first.
+
+    .PARAMETER Path
+        Specifies the destination .reg file. Defaults to ProcessExplorer.reg in the user's home directory.
+
+    .EXAMPLE
+        Backup-ProcessExplorerSettings
+
+    .EXAMPLE
+        Backup-ProcessExplorerSettings -Path 'D:\Backups\ProcessExplorer.reg'
+    #>
+    [CmdletBinding()]
+    param(
+        [string]$Path = (Join-Path $HOME 'ProcessExplorer.reg')
+    )
+
+    # Resolve and validate the destination directory before exporting settings.
+    $destination = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
+    $destinationDirectory = Split-Path -Path $destination -Parent
+    if (-not (Test-Path -LiteralPath $destinationDirectory -PathType Container)) {
+        throw "The destination directory does not exist: $destinationDirectory"
+    }
+
+    # Prevent an export of stale settings while Process Explorer is running.
+    $runningProcess = Get-Process -Name procexp, procexp64 -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if ($runningProcess) {
+        throw 'Close Process Explorer before backing up its settings, then run this command again.'
+    }
+
+    # Confirm the settings key and Windows registry utility are available.
+    $registryPath = 'HKCU:\Software\Sysinternals\Process Explorer'
+    if (-not (Test-Path -LiteralPath $registryPath)) {
+        throw "Process Explorer settings were not found at $registryPath"
+    }
+    $registryUtility = Join-Path $env:SystemRoot 'System32\reg.exe'
+    if (-not (Test-Path -LiteralPath $registryUtility -PathType Leaf)) {
+        throw "The Windows registry utility was not found: $registryUtility"
+    }
+
+    # Export the settings and stop if reg.exe reports a failure.
+    & $registryUtility export 'HKCU\Software\Sysinternals\Process Explorer' $destination /y
+    if ($LASTEXITCODE -ne 0) {
+        throw "Process Explorer settings export failed with exit code $LASTEXITCODE."
+    }
+
+    [PSCustomObject]@{
+        RegistryKey = 'HKCU\Software\Sysinternals\Process Explorer'
+        Path        = $destination
+        ExportedAt  = Get-Date
+    }
+}
+Write-ProfileTime 'After function: Backup-ProcessExplorerSettings'
 
 function Set-GitRepoRoot { Set-Location (git rev-parse --show-toplevel) }
 Write-ProfileTime 'After function: Set-GitRepoRoot'
