@@ -12,7 +12,7 @@ auto_switch = false
 
 # Theme overrides
 [theme.custom]
-accent = "#7DB8FF"  # VS Code Explorer blue. Variant A/B used #7CC4FF, variant C used cyan #4CC9E0
+accent = "#6BA3E0"  # Dimmer than VS Code Explorer blue #7DB8FF. Variant A/B used #7CC4FF, variant C used cyan #4CC9E0
 active_row_bg = "#2C313A"
 selection_bg = "#3E4451"
 
@@ -34,9 +34,11 @@ green = "#A6E3A1"
 host_cursor = "native"
 sidebar_collapsed_mode = "hidden"
 sidebar_start_collapsed = true
-pane_borders = "auto"
+# Frame the pane area so there is a drawn line next to the sidebar.
+# Original values: pane_borders = "auto", pane_outer_borders = false
+pane_borders = "always"
 pane_gaps = false
-pane_outer_borders = false
+pane_outer_borders = true
 window_title = "{workspace} | {tab} | Herdr"
 tab_bar_right = [
 	{ type = "zoom" },
