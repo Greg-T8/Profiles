@@ -1,1 +1,4 @@
 *.code-workspace
+
+# File History monitor local settings
+Maintenance/FileHistoryMonitor.json
