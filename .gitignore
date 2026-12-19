@@ -42,3 +42,6 @@ OneMark/settings.config
 
 # Claude Code worktrees (local only)
 .claude/worktrees/
+
+# File History monitor local settings
+PowerShell/Maintenance/FileHistoryMonitor.json
