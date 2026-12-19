@@ -4,6 +4,7 @@
 # Author        : Greg Tate & coding agent
 # Last Modified : 2026-12-19
 # Revision History:
+#   2026-12-19 - Add Claude Code general-workspace launcher.
 #   2026-12-19 - Add Process Explorer settings backup command.
 #   2026-12-19 - Add manual File History backup and progress monitoring commands.
 #   2026-12-13 - Document File History status parameters and examples.
@@ -16,6 +17,29 @@
 
 #region PROFILE COMMAND FUNCTIONS
 # Commands used by the profile aliases for Git, GitHub, Azure DevOps, and Docker workflows.
+
+# Launch Claude Code from a dedicated workspace and return to the caller's location when it exits.
+function claude-chat {
+    [CmdletBinding()]
+    param(
+        [Parameter(ValueFromRemainingArguments)]
+        [string[]]$ArgumentList
+    )
+
+    # Create the general-purpose workspace if it does not already exist.
+    $workspace = Join-Path $HOME 'ClaudeWorkspace'
+    New-Item -ItemType Directory -Path $workspace -Force | Out-Null
+
+    Push-Location -Path $workspace
+    try {
+        # Forward any supplied arguments to Claude Code while using the dedicated workspace.
+        & claude @ArgumentList
+    }
+    finally {
+        # Restore the directory from which the user launched the function.
+        Pop-Location
+    }
+}
 
 # Record when this file begins executing after PowerShell has parsed it.
 Write-ProfileTime 'profile-functions.ps1 execution started after parsing'
