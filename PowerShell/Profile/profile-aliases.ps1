@@ -2,8 +2,9 @@
 # Description   : Configure profile aliases and Git shortcuts.
 # Context       : Personal PowerShell profile feature initialization.
 # Author        : Greg Tate, with help from a coding agent
-# Last Modified : 2026-12-19
+# Last Modified : 2026-12-21
 # Revision History:
+#   2026-12-21 - Add the gila alias and -Email switch to show committer email in the Git log.
 #   2026-12-19 - Add aliases for manually starting and monitoring File History backups.
 #   2026-12-13 - Rename the File History status alias to cfh.
 #   2026-12-13 - Add the cfs alias for File History status.
@@ -44,6 +45,7 @@
 # gpu = Invoke-GitPush               gf = Invoke-GitFetch
 # gca = Invoke-GitCommitAddPush      sgr = Set-GitRepoRoot
 # gil = Invoke-GitLog                gilr = Invoke-GitReflog
+# gila = Invoke-GitLogEmail
 # gittip = Show-GitSessionTip
 # gb = Invoke-GitBranch              gw = Invoke-GitWorktree
 # gwl = Show-GitWorktreeInventory    gws = Show-GitWorktreeStatus
@@ -167,7 +169,8 @@ function Get-GitShortcutOption {
     param(
         [object[]]$InputArguments,
         [switch]$AllowPath,
-        [switch]$AllowPlain
+        [switch]$AllowPlain,
+        [switch]$AllowEmail
     )
 
     # Keep native arguments and requested pathspecs in their original order.
@@ -175,6 +178,7 @@ function Get-GitShortcutOption {
     $gitPaths     = [System.Collections.Generic.List[string]]::new()
     $previewStyle = ''
     $usePlainLog  = $false
+    $showEmail    = $false
     $literalTail  = $false
 
     # Stop interpreting shortcut controls after the caller's explicit Git separator.
@@ -198,6 +202,9 @@ function Get-GitShortcutOption {
         }
         elseif ($AllowPlain -and $argument -eq '-Plain') {
             $usePlainLog = $true
+        }
+        elseif ($AllowEmail -and $argument -eq '-Email') {
+            $showEmail = $true
         }
         elseif ($AllowPath -and $argument -eq '-Path') {
             # Refuse an empty path list so a scoped commit cannot fall back to a normal commit.
@@ -230,6 +237,7 @@ function Get-GitShortcutOption {
         GitArguments = $gitArguments.ToArray()
         PreviewStyle = $previewStyle
         UsePlainLog  = $usePlainLog
+        ShowEmail    = $showEmail
     }
 }
 
@@ -330,17 +338,23 @@ function Invoke-GitFetch {
 
 # Show Git history in the preferred 20-commit all-reference format by default.
 function Invoke-GitLog {
-    $options = Get-GitShortcutOption -InputArguments $args -AllowPath -AllowPlain
+    $options = Get-GitShortcutOption -InputArguments $args -AllowPath -AllowPlain -AllowEmail
     $gitLogCommandArguments = $options.GitArguments
 
     # Keep the graph format unless the caller requests plain Git log.
     if (!$options.UsePlainLog) {
+        # Insert the committer email after the date only when -Email is requested.
+        $gitLogEmailFormat = ''
+        if ($options.ShowEmail) {
+            $gitLogEmailFormat = '%C(#98C379)%ce%Creset  '
+        }
+
         $gitLogCommandArguments = @(
             '--graph'
             '--all'
             '-20'
             "--date=format-local:%Y-%m-%d %I:%M %p"
-            "--pretty=format:%C(#E5C07B)%h%Creset  %C(#61AFEF)%ad%Creset  %C(#ABB2BF)%s%Creset %C(auto)%d%Creset"
+            "--pretty=format:%C(#E5C07B)%h%Creset  %C(#61AFEF)%ad%Creset  $gitLogEmailFormat%C(#ABB2BF)%s%Creset %C(auto)%d%Creset"
         ) + $gitLogCommandArguments
     }
 
@@ -361,6 +375,12 @@ function Invoke-GitLog {
     git log @gitLogCommandArguments
 }
 . $script:ProfileAliasWriter -ProfileAliasName gil -ProfileAliasValue Invoke-GitLog
+
+# Show the Git log shortcut with the committer email included.
+function Invoke-GitLogEmail {
+    Invoke-GitLog -Email @args
+}
+. $script:ProfileAliasWriter -ProfileAliasName gila -ProfileAliasValue Invoke-GitLogEmail
 
 # Show reflog entries using the Git log shortcut's colors and local date format.
 function Invoke-GitReflog {
