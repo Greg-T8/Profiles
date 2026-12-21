@@ -29,6 +29,10 @@
     Scheduled tasks and Store (packaged) app startup tasks are listed and
     tracked for new entries, but they are not changed by this script.
 
+    Some apps, such as Bitwarden, show their window even when started with a
+    "start hidden" flag. An entry with MinimizeWindowSeconds watches for that
+    app's window after launch and minimizes it once, without taking focus.
+
 .CONTEXT
     Personal PowerShell profile - logon startup maintenance
 
@@ -38,6 +42,7 @@
 .NOTES
     Last Modified: 2026-12-21
     Revision History:
+        2026-12-21 - Add MinimizeWindowSeconds to minimize an app window after launch
         2026-12-21 - Initial version
 #>
 
@@ -166,6 +171,7 @@ $Helpers = {
             elseif ([int]$entry.Tier -notin $tierNumbers) { $problems.Add("$($entry.Key): Tier $($entry.Tier) is not defined.") }
 
             if ($null -ne $entry.OffsetSeconds -and [double]$entry.OffsetSeconds -lt 0) { $problems.Add("$($entry.Key): OffsetSeconds cannot be negative.") }
+            if ($null -ne $entry.MinimizeWindowSeconds -and [double]$entry.MinimizeWindowSeconds -lt 0) { $problems.Add("$($entry.Key): MinimizeWindowSeconds cannot be negative.") }
         }
 
         @($problems)
@@ -188,10 +194,21 @@ $Helpers = {
 
             $tier   = $tiers[[int]$entry.Tier]
             $offset = if ($null -ne $entry.OffsetSeconds) { [double]$entry.OffsetSeconds } else { 0 }
-            [pscustomobject]@{ Key = $entry.Key; Name = $item.Name; Tier = [int]$entry.Tier; TierName = $tier.Name; DueSeconds = [double]$tier.DelaySeconds + $offset; Entry = $item }
+            $watch  = if ($null -ne $entry.MinimizeWindowSeconds) { [double]$entry.MinimizeWindowSeconds } else { 0 }
+            [pscustomobject]@{ Key = $entry.Key; Name = $item.Name; Tier = [int]$entry.Tier; TierName = $tier.Name; DueSeconds = [double]$tier.DelaySeconds + $offset; MinimizeSeconds = $watch; Entry = $item }
         }
 
         @($plan | Sort-Object DueSeconds, Tier, Key)
+    }
+
+    # Name the process whose window should be minimized: the program a Run-key entry starts, or $null for shortcuts.
+    function Get-LaunchProcessName([object]$Entry) {
+        if ($Entry.Kind -ne 'RunKey') { return $null }
+
+        $path = (Split-CommandLine $Entry.Command).Path
+        if (-not $path) { return $null }
+
+        [IO.Path]::GetFileNameWithoutExtension($path)
     }
 
     # Find entries present on the PC but missing from the config, and config entries that no longer exist.
@@ -440,6 +457,66 @@ $Helpers = {
         Start-Process @params
     }
 
+    # Load the small Win32 helper that finds and minimizes top-level windows.
+    function Initialize-WindowApi {
+        if ('StartupOrchestrator.WindowApi' -as [type]) { return }
+
+        Add-Type -Namespace StartupOrchestrator -Name WindowApi -MemberDefinition @'
+            private delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
+            [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool EnumWindows(EnumProc proc, IntPtr lParam);
+            [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+            [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
+            [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern int GetWindowTextLength(IntPtr hWnd);
+            [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hWnd, uint command);
+            [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int command);
+            [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+
+            // Visible, titled, unowned top-level windows that belong to any of the given processes.
+            public static IntPtr[] FindWindows(uint[] processIds) {
+                var found = new System.Collections.Generic.List<IntPtr>();
+                EnumWindows((hWnd, lParam) => {
+                    uint owner;
+                    GetWindowThreadProcessId(hWnd, out owner);
+                    if (Array.IndexOf(processIds, owner) >= 0 && IsWindowVisible(hWnd) && GetWindowTextLength(hWnd) > 0 && GetWindow(hWnd, 4) == IntPtr.Zero) { found.Add(hWnd); }
+                    return true;
+                }, IntPtr.Zero);
+                return found.ToArray();
+            }
+
+            // SW_SHOWMINNOACTIVE: minimize without activating the window or stealing focus.
+            public static void Minimize(IntPtr hWnd) { ShowWindow(hWnd, 7); }
+'@
+    }
+
+    # Minimize each target's window once it appears, until that target's watch time runs out.
+    function Invoke-WindowMinimize([object[]]$Targets, [Diagnostics.Stopwatch]$Clock) {
+        if (-not $Targets.Count) { return }
+
+        Initialize-WindowApi
+        $pending = [Collections.Generic.List[object]]::new($Targets)
+
+        # Poll once a second; a window is minimized a single time so a deliberate reopen is left alone.
+        while ($pending.Count) {
+            foreach ($target in @($pending)) {
+                $ids     = @(Get-Process -Name $target.ProcessName -ErrorAction SilentlyContinue | ForEach-Object { [uint32]$_.Id })
+                $windows = @([StartupOrchestrator.WindowApi]::FindWindows($ids) | Where-Object { -not [StartupOrchestrator.WindowApi]::IsIconic($_) })
+
+                # Minimize any window that is showing normally, then stop watching this app.
+                if ($windows.Count) {
+                    $windows | ForEach-Object { [StartupOrchestrator.WindowApi]::Minimize($_) }
+                    Write-StartupLog ('Minimized {0} window (at {1:N1}s)' -f $target.Key, $Clock.Elapsed.TotalSeconds)
+                    [void]$pending.Remove($target)
+                }
+                elseif ($Clock.Elapsed.TotalSeconds -ge $target.Deadline) {
+                    Write-StartupLog "No window to minimize for $($target.Key) before its watch time ended."
+                    [void]$pending.Remove($target)
+                }
+            }
+
+            if ($pending.Count) { Start-Sleep -Seconds 1 }
+        }
+    }
+
     # Display a Windows toast through a hidden Windows PowerShell host.
     function Show-StartupToast([string]$Title, [string]$Message) {
         if ($NoToast -or $WhatIfPreference) { return }
@@ -558,6 +635,7 @@ $xml.LoadXml([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__DATA
         Write-StartupLog "Launch started: $($plan.Count) entries, $($sync.Changed.Count) flag(s) re-asserted."
 
         # Start each entry at its due time; one failure never blocks the rest.
+        $watchList = [Collections.Generic.List[object]]::new()
         foreach ($item in $plan) {
             $wait = $item.DueSeconds - $clock.Elapsed.TotalSeconds
             if ($wait -gt 0) { Start-Sleep -Milliseconds ([int][math]::Ceiling($wait * 1000)) }
@@ -566,7 +644,15 @@ $xml.LoadXml([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__DATA
                 Start-StartupEntry $item.Entry
                 Write-StartupLog ('Started {0} (tier {1}, due {2}s, at {3:N1}s)' -f $item.Key, $item.Tier, $item.DueSeconds, $clock.Elapsed.TotalSeconds)
             }
-            catch { Write-StartupLog "FAILED $($item.Key): $($_.Exception.Message)" }
+            catch { Write-StartupLog "FAILED $($item.Key): $($_.Exception.Message)"; continue }
+
+            # Queue entries that ask for their window to be minimized; the watching happens after every launch is done.
+            if ($item.MinimizeSeconds -le 0) { continue }
+
+            $processName = Get-LaunchProcessName $item.Entry
+            if (-not $processName) { Write-StartupLog "MinimizeWindowSeconds needs a Run-key entry: $($item.Key)"; continue }
+
+            $watchList.Add([pscustomobject]@{ Key = $item.Key; ProcessName = $processName; Deadline = $clock.Elapsed.TotalSeconds + $item.MinimizeSeconds })
         }
 
         # Scan everything last, so the slower task scan never delays a launch.
@@ -583,6 +669,9 @@ $xml.LoadXml([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__DATA
         }
 
         Save-OrchestratorState $state
+
+        # Minimize last: it can wait for a slow app to open its window without delaying any launch or the saved state.
+        Invoke-WindowMinimize @($watchList) $clock
     }
 
     # Add every unassigned entry to the JSON as Leave so only the tier needs editing.

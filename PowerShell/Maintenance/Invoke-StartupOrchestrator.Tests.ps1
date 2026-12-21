@@ -89,6 +89,21 @@ Describe 'Test-StartupConfig' {
         )
         @(Test-StartupConfig $config).Count | Should -Be 4
     }
+    It 'rejects a negative MinimizeWindowSeconds' {
+        $config = New-TestConfig @([pscustomobject]@{ Key = 'A:one'; Tier = 1; MinimizeWindowSeconds = -5 })
+        @(Test-StartupConfig $config).Count | Should -Be 1
+    }
+}
+
+Describe 'Get-LaunchProcessName' {
+    It 'names the program a Run-key entry starts' {
+        $entry = [pscustomobject]@{ Kind = 'RunKey'; Command = '"C:\Program Files\Bitwarden\Bitwarden.exe" --autostart' }
+        Get-LaunchProcessName $entry | Should -Be 'Bitwarden'
+    }
+    It 'returns nothing for a Startup-folder shortcut' {
+        $entry = [pscustomobject]@{ Kind = 'StartupFolder'; Command = 'C:\Users\x\Startup\Chrome.lnk' }
+        Get-LaunchProcessName $entry | Should -BeNullOrEmpty
+    }
 }
 
 Describe 'ConvertTo-StartupConfigJson' {
@@ -147,6 +162,15 @@ Describe 'Get-LaunchPlan' {
             New-TestPresent 'Task:x' -Managed $false
         )
         (Get-LaunchPlan $config $present).Key | Should -Be @('A:ok')
+    }
+    It 'carries MinimizeWindowSeconds into the plan, defaulting to zero' {
+        $config = New-TestConfig @(
+            [pscustomobject]@{ Key = 'A:hide'; Tier = 1; MinimizeWindowSeconds = 120 }
+            [pscustomobject]@{ Key = 'A:plain'; Tier = 1 }
+        )
+        $plan = Get-LaunchPlan $config @('A:hide', 'A:plain' | ForEach-Object { New-TestPresent $_ })
+        ($plan | Where-Object Key -eq 'A:hide').MinimizeSeconds | Should -Be 120
+        ($plan | Where-Object Key -eq 'A:plain').MinimizeSeconds | Should -Be 0
     }
 }
 
