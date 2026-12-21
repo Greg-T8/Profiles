@@ -42,3 +42,6 @@ OneMark/settings.config
 
 # Claude Code worktrees (local only)
 .claude/worktrees/
+
+# Startup orchestrator tiers (machine-specific list of installed apps)
+PowerShell/Maintenance/StartupOrchestrator.json
