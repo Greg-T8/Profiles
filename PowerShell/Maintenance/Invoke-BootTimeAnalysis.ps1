@@ -43,6 +43,7 @@
 .NOTES
     Last Modified: 2026-12-21
     Revision History:
+        2026-12-21 - Add verified event 100 fields; stop waiting when Windows no longer logs boot analysis.
         2026-12-21 - Initial version
 #>
 
@@ -158,8 +159,22 @@ $Helpers = {
             UserProfile        = ConvertTo-FieldSecond $Map 'BootUserProfileProcessingTime'
             MachineProfile     = ConvertTo-FieldSecond $Map 'BootMachineProfileProcessingTime'
             ExplorerInit       = ConvertTo-FieldSecond $Map 'BootExplorerInitTime'
+            OsLoader           = ConvertTo-FieldSecond $Map 'OSLoaderDuration'
+            PnpInit            = ConvertTo-FieldSecond $Map 'BootPNPInitDuration'
+            Session0Init       = ConvertTo-FieldSecond $Map 'Session0InitDuration'
+            Session1Init       = ConvertTo-FieldSecond $Map 'Session1InitDuration'
+            SessionInitOther   = ConvertTo-FieldSecond $Map 'SessionInitOtherDuration'
+            WinlogonStart      = ConvertTo-FieldSecond $Map 'WinLogonStartTimeMS'
+            UserLogonWait      = ConvertTo-FieldSecond $Map 'UserLogonWaitDuration'
             StartupApps        = $startups
         }
+    }
+
+    # Decide whether Windows has stopped writing boot analysis events, so waiting for one is pointless.
+    function Test-BootAnalysisStale([object]$LastEventUtc, [datetime]$BootStartUtc, [int]$StaleDays = 30) {
+        if ($null -eq $LastEventUtc) { return $true }
+
+        ($BootStartUtc - ([datetime]$LastEventUtc).ToUniversalTime()).TotalDays -gt $StaleDays
     }
 
     # Describe one item Windows flagged as slow (an app, driver, or service) from its event map.
@@ -680,13 +695,24 @@ $Helpers = {
     function Read-WindowsBootData([datetime]$SinceUtc) {
         if (-not (Test-Elevation)) { return [pscustomobject]@{ Data = $null; Note = 'Windows boot analysis (event 100) needs an elevated shell; the logon task runs elevated.' } }
 
+        $stale = $false
+
         try {
             $data = Get-WindowsBootData $SinceUtc
-            $note = if ($data) { '' } else { 'Windows has not logged its boot analysis (event 100) yet.' }
+            $note = ''
+
+            # No event yet: either Windows is still analyzing this boot, or it stopped writing them long ago.
+            if (-not $data) {
+                $last  = Get-WinEvent -FilterHashtable @{ LogName = $BootLog; Id = 100 } -MaxEvents 1 -ErrorAction SilentlyContinue
+                $stale = Test-BootAnalysisStale $(if ($last) { $last.TimeCreated.ToUniversalTime() } else { $null }) $SinceUtc
+                $note  = if ($stale -and $last) { "Windows has not logged a boot analysis (event 100) since $($last.TimeCreated.ToString('yyyy-MM-dd')), so none will appear for this boot." }
+                         elseif ($stale)        { 'Windows has never logged a boot analysis (event 100) on this PC.' }
+                         else                   { 'Windows has not logged its boot analysis (event 100) yet.' }
+            }
         }
         catch { $data = $null; $note = "Windows boot analysis could not be read: $($_.Exception.Message)" }
 
-        [pscustomobject]@{ Data = $data; Note = $note }
+        [pscustomobject]@{ Data = $data; Note = $note; Stale = $stale }
     }
     #endregion
 
@@ -707,7 +733,7 @@ $Helpers = {
 
         # Windows logs its own analysis a few minutes after boot, so poll for it and rewrite the record.
         $deadline = $collectorStart.AddSeconds($MaxWaitSeconds)
-        while (-not $single -and -not $windows.Data -and (Test-Elevation) -and [datetime]::UtcNow -lt $deadline) {
+        while (-not $single -and -not $windows.Data -and -not $windows.Stale -and (Test-Elevation) -and [datetime]::UtcNow -lt $deadline) {
             Start-Sleep -Seconds 15
             $windows = Read-WindowsBootData $boot.StartUtc
             if ($windows.Data) { Save-BootRecord (New-BootRecord $boot $sampling $collectorStart $late $windows.Data $windows.Note) }

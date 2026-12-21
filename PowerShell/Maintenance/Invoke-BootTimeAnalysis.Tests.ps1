@@ -66,10 +66,42 @@ Describe 'Get-BootPerformance' {
         $summary.PostBoot | Should -Be 21.2
         $summary.StartupApps | Should -Be 14
     }
+    It 'maps every field of a real event 100 (values from a 2025-08-27 boot on this PC)' {
+        $map = [ordered]@{
+            BootTime = '73195'; MainPathBootTime = '56995'; BootPostBootTime = '16200'; BootKernelInitTime = '113'
+            BootDriverInitTime = '170'; BootDevicesInitTime = '2819'; BootSmssInitTime = '13844'; BootCriticalServicesInitTime = '360'
+            BootUserProfileProcessingTime = '1957'; BootMachineProfileProcessingTime = '503'; BootExplorerInitTime = '35891'
+            BootNumStartupApps = '7'; OSLoaderDuration = '416'; BootPNPInitDuration = '3677'; Session0InitDuration = '2912'
+            Session1InitDuration = '172'; SessionInitOtherDuration = '10759'; WinLogonStartTimeMS = '17843'; UserLogonWaitDuration = '1296'
+        }
+        $s = Get-BootPerformance $map
+        $s.TotalBoot | Should -Be 73.2
+        $s.SessionManagerInit | Should -Be 13.8
+        $s.ExplorerInit | Should -Be 35.9
+        $s.OsLoader | Should -Be 0.4
+        $s.PnpInit | Should -Be 3.7
+        $s.SessionInitOther | Should -Be 10.8
+        $s.WinlogonStart | Should -Be 17.8
+        $s.UserLogonWait | Should -Be 1.3
+        $s.StartupApps | Should -Be 7
+        @($s.PSObject.Properties | Where-Object { $null -eq $_.Value }).Count | Should -Be 0
+    }
     It 'leaves absent or non-numeric fields empty' {
         $summary = Get-BootPerformance ([ordered]@{ BootTime = 'abc' })
         $summary.TotalBoot | Should -BeNullOrEmpty
         $summary.KernelInit | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Test-BootAnalysisStale' {
+    It 'is stale when Windows never logged one' {
+        Test-BootAnalysisStale $null $script:Boot | Should -BeTrue
+    }
+    It 'is stale when the last event is far older than this boot' {
+        Test-BootAnalysisStale ([datetime]::new(2025, 8, 27, 8, 24, 0, [DateTimeKind]::Utc)) $script:Boot | Should -BeTrue
+    }
+    It 'is not stale when a recent boot was analyzed' {
+        Test-BootAnalysisStale $script:Boot.AddDays(-2) $script:Boot | Should -BeFalse
     }
 }
 

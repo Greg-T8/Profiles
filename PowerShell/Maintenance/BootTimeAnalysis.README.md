@@ -36,7 +36,9 @@ The collector samples every 5 seconds from logon. The desktop has **settled** wh
 - The per-sample numbers are stored in the record, so you can judge different thresholds later without a new boot.
 - A collector that starts more than `-LateStartSeconds` (default 15 minutes) after boot cannot see the startup. It takes one snapshot and the report says "not measured".
 
-After the desktop settles, an elevated collector keeps polling (up to `-MaxWaitSeconds` from its start) for Windows' own analysis, which Windows writes a few minutes after boot, then rewrites the record with it.
+After the desktop settles, an elevated collector keeps polling (up to `-MaxWaitSeconds` from its start) for Windows' own analysis, which Windows writes a few minutes after boot, then rewrites the record with it. If Windows has not logged an event 100 in the last 30 days, the collector says so in the record and stops waiting instead of polling for nothing.
+
+**On this PC (Windows 11 build 26300) Windows last logged an event 100 on 2025-08-27**, so the "Windows boot analysis" section is empty and the report names that date. The August 2025 events remain readable in Event Viewer (`Microsoft-Windows-Diagnostics-Performance/Operational`) as a baseline: the Session Manager phase (`BootSmssInitTime`) was 13.8-15.3 s on every recorded boot, which matches the gap the timeline shows between `smss.exe` and `wininit`.
 
 ## Reading the result
 
