@@ -13,8 +13,9 @@
     Greg Tate & coding agent
 
 .NOTES
-    Last Modified: 2026-11-25
+    Last Modified: 2026-12-21
     Revision History:
+        2026-12-21 - Delay the logon task trigger by 2 minutes.
         2026-11-25 - Fix evidence filter pattern syntax.
         2026-11-25 - Include npm run timing and package-change summary.
         2026-11-25 - Initial version.
@@ -69,6 +70,9 @@ $Helpers = {
         $folder = if ($path -eq '\') { '\' } else { $path.TrimEnd('\') }
         $null = $service.GetFolder($folder)
         $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
+
+        # Start maintenance two minutes after logon so the desktop can settle first.
+        $trigger.Delay = 'PT2M'
         $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest
         $settings = New-ScheduledTaskSettingsSet -Compatibility Win8 -AllowStartIfOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -Priority 7 -ExecutionTimeLimit (New-TimeSpan -Hours 72)
         $arguments = '-NoProfile -WindowStyle Hidden -File "{0}"' -f $PSCommandPath
@@ -77,7 +81,7 @@ $Helpers = {
         $definition = New-ScheduledTask -Action $action -Principal $principal -Trigger $trigger -Settings $settings
         Register-ScheduledTask -TaskPath $path -TaskName $TaskName -InputObject $definition -Force -ErrorAction Stop | Out-Null
         $registered = Get-ScheduledTask -TaskPath $path -TaskName $TaskName -ErrorAction Stop
-        if ($registered.Actions.Count -ne 1 -or $registered.Actions[0].Execute -ne $pwsh -or $registered.Actions[0].Arguments -ne $arguments -or $registered.Settings.Enabled -ne $true -or $registered.Principal.RunLevel -ne 'Highest') {
+        if ($registered.Triggers.Count -ne 1 -or $registered.Triggers[0].Delay -ne 'PT2M' -or $registered.Actions.Count -ne 1 -or $registered.Actions[0].Execute -ne $pwsh -or $registered.Actions[0].Arguments -ne $arguments -or $registered.Settings.Enabled -ne $true -or $registered.Principal.RunLevel -ne 'Highest') {
             throw 'Controller task registration could not be verified.'
         }
         $registered
