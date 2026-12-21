@@ -23,8 +23,9 @@
     Greg Tate & coding agent
 
 .NOTES
-    Last Modified: 2026-12-19
+    Last Modified: 2026-12-21
     Revision History:
+        2026-12-21 - Record C: USN journal position per canary write to test the journal-wrap hypothesis.
         2026-12-19 - Move state folder to _FileHistoryMonitor.
         2026-12-19 - Launch scheduled tasks through conhost --headless to hide the window.
         2026-12-19 - Complete implementation: canary, config checks, dedup alerts, heartbeat watcher.
@@ -190,6 +191,17 @@ $Helpers = {
         })
     }
 
+    # Read the C: USN change journal window (First and Next USN) without elevation.
+    function Get-UsnJournalState {
+        $text = fsutil usn queryjournal C: 2>&1 | Out-String
+        if ($text -notmatch 'First Usn\s*:\s*0x([0-9a-fA-F]+)' ) { return $null }
+        $first = [int64]('0x' + $Matches[1])
+        if ($text -notmatch 'Next Usn\s*:\s*0x([0-9a-fA-F]+)') { return $null }
+        $next = [int64]('0x' + $Matches[1])
+
+        [pscustomobject]@{ First = $first; Next = $next; WindowMB = [math]::Round(($next - $first) / 1MB, 1) }
+    }
+
     # Find sleep, resume, shutdown, or restart events since a time.
     function Get-PowerEvent([datetime]$SinceUtc) {
         $filter = @{ LogName = 'System'; StartTime = $SinceUtc.ToLocalTime(); Id = 41, 42, 107, 506, 507, 6005, 6006, 6008 }
@@ -338,13 +350,25 @@ $Helpers = {
         $failures = [int]$State.ConsecutiveCanaryFailures
         $level    = switch ($result.State) { 'Failed' { if ($failures -ge 2) { 'Critical' } else { 'Warning' } } default { $result.State } }
         $detail   = "$($result.Reason) Consecutive failures=$failures; last healthy=$($State.LastHealthyUtc)."
+
+        # On failure, test the journal-wrap hypothesis: did the journal start move past the target write?
+        $usn = Get-UsnJournalState
+        if ($result.State -eq 'Failed' -and $usn -and $target -and $target.UsnNext) {
+            $wrapped = $usn.First -gt [int64]$target.UsnNext
+            $detail += " Journal wrapped since the target write=$wrapped (window $($usn.WindowMB) MB)."
+        }
         New-CheckResult 'Canary' $level $detail 'File History is not saving files. Run wfh once.'
 
         # Write a fresh canary and keep only recent history.
         $id = [guid]::NewGuid().ToString()
         New-Item -ItemType Directory -Path $Config.CanaryFolder -Force | Out-Null
         Set-Content -LiteralPath $canary -Value "$id $($NowUtc.ToString('o'))" -Encoding utf8
-        $State.CanaryHistory = @(@($State.CanaryHistory) + @{ Id = $id; WrittenUtc = $NowUtc.ToString('o') } | Select-Object -Last 12)
+        $State.CanaryHistory = @(@($State.CanaryHistory) + @{ Id = $id; WrittenUtc = $NowUtc.ToString('o'); UsnNext = $(if ($usn) { $usn.Next } else { $null }) } | Select-Object -Last 12)
+
+        # Record journal growth since the previous run as informational evidence.
+        $rate = if ($usn -and $State.LastUsnNext -and $State.LastUsnUtc) { [math]::Round(($usn.Next - [int64]$State.LastUsnNext) / 1MB / [math]::Max(([datetime]$NowUtc - ([datetime]$State.LastUsnUtc).ToUniversalTime()).TotalMinutes, 0.1), 2) } else { $null }
+        if ($usn) { $State.LastUsnNext = $usn.Next; $State.LastUsnUtc = $NowUtc.ToString('o') }
+        New-CheckResult 'ChangeJournal' 'Healthy' "C: USN journal window=$($usn.WindowMB) MB; growth since last run=$rate MB/min (info only)."
     }
 
     # Check that files edited 2-24 hours ago have repository versions (partial failure).
