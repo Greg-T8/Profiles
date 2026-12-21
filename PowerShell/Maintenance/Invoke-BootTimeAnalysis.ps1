@@ -55,8 +55,8 @@ param(
     [int]$Last = 10,
     [int]$SampleSeconds = 5,
     [int]$StableSeconds = 30,
-    [double]$StableCpuPercent = 5,
-    [double]$StableIoMBPerSecond = 5,
+    [double]$StableCpuPercent = 10,
+    [double]$StableDiskPercent = 10,
     [int]$MaxWaitSeconds = 900,
     [int]$LateStartSeconds = 900,
     [switch]$HelpersOnly
@@ -133,7 +133,7 @@ $Helpers = {
     }
 
     # Read one millisecond field from an event map as seconds, or $null when it is absent.
-    function ConvertTo-FieldSeconds([System.Collections.IDictionary]$Map, [string]$Name) {
+    function ConvertTo-FieldSecond([System.Collections.IDictionary]$Map, [string]$Name) {
         $value = 0.0
         if (-not $Map.Contains($Name)) { return $null }
         if (-not [double]::TryParse([string]$Map[$Name], [ref]$value)) { return $null }
@@ -147,17 +147,17 @@ $Helpers = {
         [void][int]::TryParse([string]$Map['BootNumStartupApps'], [ref]$startups)
 
         [pscustomobject][ordered]@{
-            TotalBoot          = ConvertTo-FieldSeconds $Map 'BootTime'
-            MainPath           = ConvertTo-FieldSeconds $Map 'MainPathBootTime'
-            PostBoot           = ConvertTo-FieldSeconds $Map 'BootPostBootTime'
-            KernelInit         = ConvertTo-FieldSeconds $Map 'BootKernelInitTime'
-            DriverInit         = ConvertTo-FieldSeconds $Map 'BootDriverInitTime'
-            DevicesInit        = ConvertTo-FieldSeconds $Map 'BootDevicesInitTime'
-            SessionManagerInit = ConvertTo-FieldSeconds $Map 'BootSmssInitTime'
-            CriticalServices   = ConvertTo-FieldSeconds $Map 'BootCriticalServicesInitTime'
-            UserProfile        = ConvertTo-FieldSeconds $Map 'BootUserProfileProcessingTime'
-            MachineProfile     = ConvertTo-FieldSeconds $Map 'BootMachineProfileProcessingTime'
-            ExplorerInit       = ConvertTo-FieldSeconds $Map 'BootExplorerInitTime'
+            TotalBoot          = ConvertTo-FieldSecond $Map 'BootTime'
+            MainPath           = ConvertTo-FieldSecond $Map 'MainPathBootTime'
+            PostBoot           = ConvertTo-FieldSecond $Map 'BootPostBootTime'
+            KernelInit         = ConvertTo-FieldSecond $Map 'BootKernelInitTime'
+            DriverInit         = ConvertTo-FieldSecond $Map 'BootDriverInitTime'
+            DevicesInit        = ConvertTo-FieldSecond $Map 'BootDevicesInitTime'
+            SessionManagerInit = ConvertTo-FieldSecond $Map 'BootSmssInitTime'
+            CriticalServices   = ConvertTo-FieldSecond $Map 'BootCriticalServicesInitTime'
+            UserProfile        = ConvertTo-FieldSecond $Map 'BootUserProfileProcessingTime'
+            MachineProfile     = ConvertTo-FieldSecond $Map 'BootMachineProfileProcessingTime'
+            ExplorerInit       = ConvertTo-FieldSecond $Map 'BootExplorerInitTime'
             StartupApps        = $startups
         }
     }
@@ -169,8 +169,8 @@ $Helpers = {
         [pscustomobject]@{
             EventId            = $Id
             Name               = [string]$name
-            TotalSeconds       = ConvertTo-FieldSeconds $Map 'TotalTime'
-            DegradationSeconds = ConvertTo-FieldSeconds $Map 'DegradationTime'
+            TotalSeconds       = ConvertTo-FieldSecond $Map 'TotalTime'
+            DegradationSeconds = ConvertTo-FieldSecond $Map 'DegradationTime'
         }
     }
 
@@ -203,11 +203,10 @@ $Helpers = {
         , $excluded
     }
 
-    # Merge one process snapshot into the ledger and return the CPU and I/O activity since the previous one.
+    # Merge one process snapshot into the ledger and return the CPU activity since the previous one.
     function Update-ProcessLedger([hashtable]$Ledger, [object[]]$Snapshot, [datetime]$NowUtc, [object]$PreviousUtc, [int]$Cores) {
         $skip     = Get-ExcludedProcessId $Snapshot $ExcludePatterns
         $cpuDelta = 0.0
-        $ioDelta  = 0.0
 
         foreach ($p in $Snapshot) {
             if (-not $p.CreationDate -or [int]$p.ProcessId -eq 0) { continue }
@@ -229,10 +228,7 @@ $Helpers = {
             if ($skip.Contains([int]$p.ProcessId)) { $entry.Excluded = $true }
 
             # Count only boot activity: skip excluded trees and the WMI host that answers our own queries.
-            if (-not $entry.Excluded -and $p.Name -ne 'WmiPrvSE.exe') {
-                $cpuDelta += $cpu - $entry.CpuSeconds
-                $ioDelta  += $io - $entry.IoBytes
-            }
+            if (-not $entry.Excluded -and $p.Name -ne 'WmiPrvSE.exe') { $cpuDelta += $cpu - $entry.CpuSeconds }
 
             $entry.CpuSeconds = $cpu
             $entry.IoBytes    = $io
@@ -245,16 +241,27 @@ $Helpers = {
         [pscustomobject]@{
             DurationSeconds = [math]::Round($seconds, 2)
             CpuPercent      = [math]::Round(100 * $cpuDelta / ($seconds * [math]::Max($Cores, 1)), 2)
-            IoMBPerSecond   = [math]::Round($ioDelta / 1MB / $seconds, 2)
+        }
+    }
+
+    # Turn two raw physical-disk counter readings into how busy the disk was and how much it moved.
+    function Get-DiskActivity([object]$Previous, [object]$Current) {
+        $ticks = $Current.TimestampTicks - $Previous.TimestampTicks
+        if ($ticks -le 0) { return [pscustomobject]@{ BusyPercent = 0.0; MBPerSecond = 0.0 } }
+
+        $idle = 100 * ($Current.IdleTicks - $Previous.IdleTicks) / $ticks
+        [pscustomobject]@{
+            BusyPercent = [math]::Round([math]::Min([math]::Max(100 - $idle, 0), 100), 2)
+            MBPerSecond = [math]::Round(($Current.Bytes - $Previous.Bytes) / 1MB / ($ticks / 1e7), 2)
         }
     }
 
     # Find when the desktop settled: the start of the first quiet stretch that lasts long enough.
-    function Find-SettledOffset([object[]]$Samples, [double]$MaxCpu, [double]$MaxIo, [double]$StableSeconds) {
+    function Find-SettledOffset([object[]]$Samples, [double]$MaxCpu, [double]$MaxDisk, [double]$StableSeconds) {
         $runStart = $null
 
         foreach ($sample in $Samples) {
-            $quiet = $sample.CpuPercent -le $MaxCpu -and $sample.IoMBPerSecond -le $MaxIo
+            $quiet = $sample.CpuPercent -le $MaxCpu -and $sample.DiskBusyPercent -le $MaxDisk
 
             # Any busy sample ends the quiet stretch.
             if (-not $quiet) { $runStart = $null; continue }
@@ -405,7 +412,7 @@ $Helpers = {
             $lines.Add('Settled: not measured - this record is a single snapshot taken with -NoWait.')
         }
         elseif ($null -ne $Record.SettledOffsetSeconds) {
-            $lines.Add("Settled: $(Format-Duration $Record.SettledOffsetSeconds) after kernel start (CPU <= $($Record.Criteria.CpuPercent)% and I/O <= $($Record.Criteria.IoMBPerSecond) MB/s for $($Record.Criteria.StableSeconds)s; maintenance and this script excluded).")
+            $lines.Add("Settled: $(Format-Duration $Record.SettledOffsetSeconds) after kernel start (CPU <= $($Record.Criteria.CpuPercent)% and disk busy <= $($Record.Criteria.DiskPercent)% for $($Record.Criteria.StableSeconds)s; maintenance and this script excluded from CPU).")
         }
         else {
             $lines.Add("Settled: not reached within the wait limit ($(Format-Duration $Record.Criteria.MaxWaitSeconds)); the PC kept working above the quiet thresholds.")
@@ -436,7 +443,7 @@ $Helpers = {
         $lines.Add('Top processes by CPU time since they started')
         $lines.AddRange([string[]](ConvertTo-TableLine @($Record.Processes.TopCpu)))
         $lines.Add('')
-        $lines.Add('Top processes by I/O since they started')
+        $lines.Add('Top processes by I/O transfer since they started (counts cached, pipe, and network I/O, so it is not disk load)')
         $lines.AddRange([string[]](ConvertTo-TableLine @($Record.Processes.TopIo)))
         $lines.Add('')
         $lines.Add('Launched after sign-in with real work (CPU >= 0.5s or I/O >= 10 MB), in launch order')
@@ -492,6 +499,14 @@ $Helpers = {
         @(Get-CimInstance Win32_Process -Property $properties)
     }
 
+    # Read the raw physical-disk counters (all disks combined); these need no elevation.
+    function Get-DiskCounter {
+        $disk = Get-CimInstance Win32_PerfRawData_PerfDisk_PhysicalDisk -Filter "Name='_Total'" -ErrorAction SilentlyContinue
+        if (-not $disk) { return $null }
+
+        [pscustomobject]@{ TimestampTicks = [double]$disk.Timestamp_Sys100NS; IdleTicks = [double]$disk.PercentIdleTime; Bytes = [double]$disk.DiskBytesPersec }
+    }
+
     # Read Windows' boot performance events for this boot, or nothing when none are logged yet.
     function Get-WindowsBootData([datetime]$SinceUtc) {
         $filter = @{ LogName = $BootLog; Id = 100..110; StartTime = $SinceUtc.ToLocalTime() }
@@ -508,7 +523,7 @@ $Helpers = {
 
         # Keep the raw fields so nothing is lost if a field name differs on another Windows build.
         $map     = ConvertTo-EventDataMap $boot.ToXml()
-        $flagged = foreach ($event in ($events | Where-Object Id -ne 100)) { Get-FlaggedItem $event.Id (ConvertTo-EventDataMap $event.ToXml()) }
+        $flagged = foreach ($item in ($events | Where-Object Id -ne 100)) { Get-FlaggedItem $item.Id (ConvertTo-EventDataMap $item.ToXml()) }
 
         [pscustomobject]@{ Summary = Get-BootPerformance $map; Flagged = @($flagged | Sort-Object DegradationSeconds -Descending); Raw = $map }
     }
@@ -523,22 +538,27 @@ $Helpers = {
         $cores    = [Environment]::ProcessorCount
         $deadline = [datetime]::UtcNow.AddSeconds($MaxWaitSeconds)
         $previous = $null
+        $disk     = $null
         $settled  = $null
 
         while ($true) {
-            $snapshot = Get-ProcessSnapshot
-            $now      = [datetime]::UtcNow
-            $activity = Update-ProcessLedger $ledger $snapshot $now $previous $cores
+            $snapshot    = Get-ProcessSnapshot
+            $diskCounter = Get-DiskCounter
+            $now         = [datetime]::UtcNow
+            $activity    = Update-ProcessLedger $ledger $snapshot $now $previous $cores
+            $diskNow     = if ($disk -and $diskCounter) { Get-DiskActivity $disk $diskCounter } else { $null }
 
             # Store each interval so the thresholds can be re-judged later from the record.
             if ($activity) {
-                $samples.Add([pscustomobject]@{
+                $sample = [pscustomobject]@{
                     OffsetSeconds   = [math]::Round(($now - $BootStartUtc).TotalSeconds, 1)
                     DurationSeconds = $activity.DurationSeconds
                     CpuPercent      = $activity.CpuPercent
-                    IoMBPerSecond   = $activity.IoMBPerSecond
-                })
-                $settled = Find-SettledOffset @($samples) $StableCpuPercent $StableIoMBPerSecond $StableSeconds
+                    DiskBusyPercent = $diskNow.BusyPercent
+                    DiskMBPerSecond = $diskNow.MBPerSecond
+                }
+                $samples.Add($sample)
+                $settled = Find-SettledOffset @($samples) $StableCpuPercent $StableDiskPercent $StableSeconds
             }
 
             if ($SingleSnapshot -or $null -ne $settled -or $now -ge $deadline) { break }
@@ -547,6 +567,7 @@ $Helpers = {
             $wait = $SampleSeconds - ([datetime]::UtcNow - $now).TotalSeconds
             if ($wait -gt 0) { Start-Sleep -Milliseconds ([int]($wait * 1000)) }
             $previous = $now
+            $disk     = $diskCounter
         }
 
         [pscustomobject]@{ Ledger = $ledger; Samples = @($samples); SettledOffset = $settled }
@@ -623,7 +644,7 @@ $Helpers = {
             Snapshot              = [bool]($NoWait -and -not $Late)
             CollectorStartSeconds = [math]::Round(($CollectorStartUtc - $Boot.StartUtc).TotalSeconds, 1)
             SettledOffsetSeconds  = $Sampling.SettledOffset
-            Criteria              = [ordered]@{ CpuPercent = $StableCpuPercent; IoMBPerSecond = $StableIoMBPerSecond; StableSeconds = $StableSeconds; MaxWaitSeconds = $MaxWaitSeconds; SampleSeconds = $SampleSeconds }
+            Criteria              = [ordered]@{ CpuPercent = $StableCpuPercent; DiskPercent = $StableDiskPercent; StableSeconds = $StableSeconds; MaxWaitSeconds = $MaxWaitSeconds; SampleSeconds = $SampleSeconds }
             Timeline              = $timeline
             Windows               = $Windows
             WindowsNote           = $WindowsNote
