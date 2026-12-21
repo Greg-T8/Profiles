@@ -912,7 +912,7 @@
   ],
   "terminal.integrated.copyOnSelection": true,
   "terminal.integrated.defaultProfile.linux": "zsh",
-  "terminal.integrated.defaultProfile.windows": "PowerShell",
+  "terminal.integrated.defaultProfile.windows": "Herdr",
   "terminal.integrated.enableMultiLinePasteWarning": "never",
   "terminal.integrated.fontFamily": "Cascadia Mono",
   "terminal.integrated.fontSize": 14,
@@ -934,6 +934,16 @@
     "Azure Cloud Shell (PowerShell)": null,
     "Command Prompt": null,
     "Git Bash": null,
+    "Herdr": {
+      "args": [
+        "-NoLogo",
+        "-NoExit",
+        "-Command",
+        "herdr"
+      ],
+      "icon": "terminal-powershell",
+      "path": "C:/Users/gregt/AppData/Local/Microsoft/WindowsApps/pwsh.exe"
+    },
     "JavaScript Debug Terminal": null,
     "PowerShell": {
       "icon": "terminal-powershell",
