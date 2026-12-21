@@ -31,8 +31,9 @@ Greg Tate
 
 .NOTES
 Program: Monitor-CriticalEventAlert.ps1
-Last Modified: 2026-11-21
+Last Modified: 2026-12-21
 Revision History:
+    2026-12-21 - Delay the logon task trigger from 30 seconds to 2 minutes.
     2026-11-21 - Register tasks with the stable PowerShell app alias.
 #>
 
@@ -1085,7 +1086,7 @@ $RegistrationHelpers = {
   <Triggers>
     <LogonTrigger>
       <Enabled>true</Enabled>
-      <Delay>PT30S</Delay>
+      <Delay>PT2M</Delay>
     </LogonTrigger>
   </Triggers>
   <Principals>
