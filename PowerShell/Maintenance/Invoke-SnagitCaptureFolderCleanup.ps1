@@ -52,6 +52,9 @@ Task Scheduler folder path used with -Register or -Unregister. Defaults to \Cust
 
 .NOTES
 Program: Invoke-SnagitCaptureFolderCleanup.ps1
+Last Modified: 2026-12-21
+Revision History:
+    2026-12-21 - Launch the logon task through conhost --headless so no console window appears.
 #>
 
 #region PARAMETERS
@@ -439,14 +442,15 @@ $RegistrationHelpers = {
         # Ensure the requested Task Scheduler folder exists before registration.
         New-MaintenanceTaskFolder -Path $Context.TaskPath
 
-        # Build the hidden PowerShell action and append task-specific arguments.
-        $arguments = '-NoProfile -WindowStyle Hidden -File "{0}"' -f $Context.ScriptPath
+        # Build the headless PowerShell action and append task-specific arguments.
+        $conhostPath = Join-Path $env:SystemRoot 'System32\conhost.exe'
+        $arguments = '--headless "{0}" -NoProfile -File "{1}"' -f $Context.PwshPath, $Context.ScriptPath
         if (-not [string]::IsNullOrWhiteSpace($Context.ScriptArguments)) {
             $arguments = '{0} {1}' -f $arguments, $Context.ScriptArguments
         }
 
         $action = New-ScheduledTaskAction `
-            -Execute $Context.PwshPath `
+            -Execute $conhostPath `
             -Argument $arguments `
             -WorkingDirectory $Context.ScriptRoot
         $taskDefinition = New-ScheduledTask `
@@ -479,12 +483,13 @@ $RegistrationHelpers = {
             throw "Task does not have exactly one action: $($Context.TaskPath)$($Context.TaskName)"
         }
 
-        $expectedArguments = '-NoProfile -WindowStyle Hidden -File "{0}"' -f $Context.ScriptPath
+        $conhostPath = Join-Path $env:SystemRoot 'System32\conhost.exe'
+        $expectedArguments = '--headless "{0}" -NoProfile -File "{1}"' -f $Context.PwshPath, $Context.ScriptPath
         if (-not [string]::IsNullOrWhiteSpace($Context.ScriptArguments)) {
             $expectedArguments = '{0} {1}' -f $expectedArguments, $Context.ScriptArguments
         }
 
-        if ($registeredTask.Actions[0].Execute -ne $Context.PwshPath -or
+        if ($registeredTask.Actions[0].Execute -ne $conhostPath -or
             $registeredTask.Actions[0].Arguments -ne $expectedArguments -or
             $registeredTask.Actions[0].WorkingDirectory -ne $Context.ScriptRoot) {
             throw "Task action does not match the requested script: $($Context.TaskPath)$($Context.TaskName)"

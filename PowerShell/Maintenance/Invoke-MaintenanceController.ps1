@@ -15,6 +15,7 @@
 .NOTES
     Last Modified: 2026-12-21
     Revision History:
+        2026-12-21 - Launch the logon task through conhost --headless so no console window appears.
         2026-12-21 - Move the shared log folder from Roaming to Local AppData.
         2026-12-21 - Delay the logon task trigger by 2 minutes.
         2026-11-25 - Fix evidence filter pattern syntax.
@@ -76,13 +77,16 @@ $Helpers = {
         $trigger.Delay = 'PT2M'
         $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest
         $settings = New-ScheduledTaskSettingsSet -Compatibility Win8 -AllowStartIfOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -Priority 7 -ExecutionTimeLimit (New-TimeSpan -Hours 72)
-        $arguments = '-NoProfile -WindowStyle Hidden -File "{0}"' -f $PSCommandPath
         $pwsh = (Get-Command pwsh.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
-        $action = New-ScheduledTaskAction -Execute $pwsh -Argument $arguments -WorkingDirectory $PSScriptRoot
+
+        # Launch through a headless console host so no console window flashes or sits in the taskbar.
+        $conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
+        $arguments = '--headless "{0}" -NoProfile -File "{1}"' -f $pwsh, $PSCommandPath
+        $action = New-ScheduledTaskAction -Execute $conhost -Argument $arguments -WorkingDirectory $PSScriptRoot
         $definition = New-ScheduledTask -Action $action -Principal $principal -Trigger $trigger -Settings $settings
         Register-ScheduledTask -TaskPath $path -TaskName $TaskName -InputObject $definition -Force -ErrorAction Stop | Out-Null
         $registered = Get-ScheduledTask -TaskPath $path -TaskName $TaskName -ErrorAction Stop
-        if ($registered.Triggers.Count -ne 1 -or $registered.Triggers[0].Delay -ne 'PT2M' -or $registered.Actions.Count -ne 1 -or $registered.Actions[0].Execute -ne $pwsh -or $registered.Actions[0].Arguments -ne $arguments -or $registered.Settings.Enabled -ne $true -or $registered.Principal.RunLevel -ne 'Highest') {
+        if ($registered.Triggers.Count -ne 1 -or $registered.Triggers[0].Delay -ne 'PT2M' -or $registered.Actions.Count -ne 1 -or $registered.Actions[0].Execute -ne $conhost -or $registered.Actions[0].Arguments -ne $arguments -or $registered.Settings.Enabled -ne $true -or $registered.Principal.RunLevel -ne 'Highest') {
             throw 'Controller task registration could not be verified.'
         }
         $registered

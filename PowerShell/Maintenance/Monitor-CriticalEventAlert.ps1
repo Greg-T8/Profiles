@@ -33,6 +33,7 @@ Greg Tate
 Program: Monitor-CriticalEventAlert.ps1
 Last Modified: 2026-12-21
 Revision History:
+    2026-12-21 - Launch the logon task through conhost --headless instead of a minimized window.
     2026-12-21 - Delay the logon task trigger from 30 seconds to 2 minutes.
     2026-11-21 - Register tasks with the stable PowerShell app alias.
 #>
@@ -1074,6 +1075,9 @@ $RegistrationHelpers = {
         # Escape machine-specific values before inserting them into Task Scheduler XML.
         $escapedUserSid = [Security.SecurityElement]::Escape($currentUserSid)
         $escapedPowerShellPath = [Security.SecurityElement]::Escape($powerShellPath)
+
+        # Launch through a headless console host so no console window appears in the taskbar.
+        $escapedConhostPath = [Security.SecurityElement]::Escape((Join-Path $env:SystemRoot 'System32\conhost.exe'))
         $escapedMonitorPath = [Security.SecurityElement]::Escape($monitorPath)
         $escapedInstallationPath = [Security.SecurityElement]::Escape($InstallationPath)
         $taskXml = @"
@@ -1113,8 +1117,8 @@ $RegistrationHelpers = {
   </Settings>
   <Actions Context="Author">
     <Exec>
-      <Command>$escapedPowerShellPath</Command>
-      <Arguments>-NoLogo -NoProfile -NonInteractive -WindowStyle Minimized -ExecutionPolicy Bypass -File &quot;$escapedMonitorPath&quot; -LoginCheck</Arguments>
+      <Command>$escapedConhostPath</Command>
+      <Arguments>--headless &quot;$escapedPowerShellPath&quot; -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;$escapedMonitorPath&quot; -LoginCheck</Arguments>
       <WorkingDirectory>$escapedInstallationPath</WorkingDirectory>
     </Exec>
   </Actions>
