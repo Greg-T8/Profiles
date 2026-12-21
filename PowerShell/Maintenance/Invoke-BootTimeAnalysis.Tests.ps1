@@ -25,8 +25,8 @@ BeforeAll {
     }
 
     # Build a fake sample interval.
-    function New-TestSample([double]$Offset, [double]$Cpu, [double]$Disk, [double]$Duration = 5) {
-        [pscustomobject]@{ OffsetSeconds = $Offset; DurationSeconds = $Duration; CpuPercent = $Cpu; DiskBusyPercent = $Disk; DiskMBPerSecond = 1 }
+    function New-TestSample([double]$Offset, [double]$Cpu, [double]$Disk, [double]$Duration = 5, [bool]$Maintenance = $false) {
+        [pscustomobject]@{ OffsetSeconds = $Offset; DurationSeconds = $Duration; CpuPercent = $Cpu; DiskBusyPercent = $Disk; DiskMBPerSecond = 1; MaintenanceRunning = $Maintenance }
     }
 }
 
@@ -130,8 +130,25 @@ Describe 'Get-ExcludedProcessId' {
         @($excluded | Sort-Object) | Should -Be @(10, 11, 12)
     }
     It 'survives a parent loop' {
-        $snapshot = @((New-TestProcess 5 'a.exe' 6 -CommandLine 'x Invoke-BootTimeAnalysis.ps1'), (New-TestProcess 6 'b.exe' 5))
+        $snapshot = @((New-TestProcess 5 'pwsh.exe' 6 -CommandLine 'pwsh -File C:\x\Invoke-BootTimeAnalysis.ps1'), (New-TestProcess 6 'b.exe' 5))
         (Get-ExcludedProcessId $snapshot @('Invoke-BootTimeAnalysis.ps1')).Count | Should -Be 2
+    }
+    It 'ignores processes that only mention the script name' {
+        $snapshot = @(
+            New-TestProcess 40 'rg.exe' 1 -CommandLine 'rg Invoke-MaintenanceController.ps1'
+            New-TestProcess 41 'pwsh.exe' 1 -CommandLine 'pwsh -Command Get-Content C:\x\Invoke-MaintenanceController.ps1'
+            New-TestProcess 42 'Code.exe' 1 -CommandLine 'Code.exe C:\x\Invoke-MaintenanceController.ps1'
+        )
+        (Get-ExcludedProcessId $snapshot @('Invoke-MaintenanceController.ps1')).Count | Should -Be 0
+    }
+    It 'recognizes the quoted and abbreviated -File forms used by scheduled tasks' {
+        Test-ScriptProcess (New-TestProcess 1 'pwsh.exe' -CommandLine 'pwsh.exe -NoProfile -WindowStyle Hidden -File "C:\a b\Invoke-MaintenanceController.ps1"') 'Invoke-MaintenanceController.ps1' | Should -BeTrue
+        Test-ScriptProcess (New-TestProcess 1 'pwsh.exe' -CommandLine 'pwsh -f C:\x\Invoke-MaintenanceController.ps1') 'Invoke-MaintenanceController.ps1' | Should -BeTrue
+    }
+    It 'always includes extra root ids and their children' {
+        $snapshot = @((New-TestProcess 50 'pwsh.exe' 1), (New-TestProcess 51 'child.exe' 50), (New-TestProcess 52 'other.exe' 1))
+        $excluded = Get-ExcludedProcessId $snapshot @() @(50)
+        @($excluded | Sort-Object) | Should -Be @(50, 51)
     }
 }
 
@@ -163,6 +180,18 @@ Describe 'Update-ProcessLedger' {
         $null = Update-ProcessLedger $script:Ledger $snap1 $script:Boot $null 4
         $activity = Update-ProcessLedger $script:Ledger $snap2 $script:Boot.AddSeconds(10) $script:Boot 4
         $activity.CpuPercent | Should -Be 0
+    }
+    It 'reports whether the maintenance controller is running' {
+        $quiet = @(New-TestProcess 20 'explorer.exe' -CpuSeconds 1)
+        $busy  = @($quiet) + (New-TestProcess 10 'pwsh.exe' 1 -CommandLine 'pwsh -File C:\x\Invoke-MaintenanceController.ps1')
+        $null = Update-ProcessLedger $script:Ledger $quiet $script:Boot $null 4
+        (Update-ProcessLedger $script:Ledger $quiet $script:Boot.AddSeconds(5) $script:Boot 4).MaintenanceRunning | Should -BeFalse
+        (Update-ProcessLedger $script:Ledger $busy $script:Boot.AddSeconds(10) $script:Boot.AddSeconds(5) 4).MaintenanceRunning | Should -BeTrue
+    }
+    It 'does not count this script as maintenance' {
+        $self = @(New-TestProcess 30 'pwsh.exe' 1 -CommandLine 'pwsh -File C:\x\Invoke-BootTimeAnalysis.ps1 -Collect')
+        $null = Update-ProcessLedger $script:Ledger $self $script:Boot $null 4
+        (Update-ProcessLedger $script:Ledger $self $script:Boot.AddSeconds(5) $script:Boot 4).MaintenanceRunning | Should -BeFalse
     }
     It 'keeps the last seen values of a process that exited' {
         $null = Update-ProcessLedger $script:Ledger @(New-TestProcess 40 'setup.exe' -CpuSeconds 9 -IoBytes 5MB) $script:Boot $null 4
@@ -206,6 +235,14 @@ Describe 'Find-SettledOffset' {
     It 'treats a busy disk as not settled' {
         $samples = @(New-TestSample 5 1 90; New-TestSample 10 1 90; New-TestSample 15 1 90)
         Find-SettledOffset $samples 10 10 5 | Should -BeNullOrEmpty
+    }
+    It 'judges only CPU while maintenance runs, since disk busy cannot be split by process' {
+        $samples = @(New-TestSample 5 2 90 -Maintenance $true; New-TestSample 10 2 90 -Maintenance $true; New-TestSample 15 2 90 -Maintenance $true)
+        Find-SettledOffset $samples 10 10 10 | Should -Be 0
+    }
+    It 'still requires quiet CPU while maintenance runs' {
+        $samples = @(New-TestSample 5 60 1 -Maintenance $true; New-TestSample 10 60 1 -Maintenance $true; New-TestSample 15 60 1 -Maintenance $true)
+        Find-SettledOffset $samples 10 10 10 | Should -BeNullOrEmpty
     }
     It 'returns nothing when it never settles or there are no samples' {
         Find-SettledOffset @() 10 10 30 | Should -BeNullOrEmpty
@@ -264,6 +301,45 @@ Describe 'Get-ProcessReport' {
     It 'names the parent process when it is known' {
         $entries = @((New-TestEntry 1 'parent.exe' -Cpu 1), (New-TestEntry 2 'child.exe' -Cpu 5 -Parent 1))
         (Get-ProcessReport $entries $script:Boot $null).TopCpu[0].Parent | Should -Be 'parent.exe'
+    }
+}
+
+Describe 'Collection status' {
+    BeforeEach {
+        $script:Now = [datetime]::new(2026, 12, 21, 16, 40, 0, [DateTimeKind]::Utc)
+        $StateRoot  = Join-Path $TestDrive 'state'
+        $StatusPath = Join-Path $StateRoot 'status.json'
+    }
+
+    It 'writes a status file and creates the state folder' {
+        Write-CollectionStatus 'Sampling' @{ CpuPercent = 12.5; SampleCount = 3 }
+        $status = Get-Content $StatusPath -Raw | ConvertFrom-Json
+        $status.State | Should -Be 'Sampling'
+        $status.CpuPercent | Should -Be 12.5
+        $status.ProcessId | Should -Be $PID
+    }
+    It 'overwrites the previous status' {
+        Write-CollectionStatus 'Starting'
+        Write-CollectionStatus 'Complete' @{ WindowsAnalysis = $false }
+        (Get-Content $StatusPath -Raw | ConvertFrom-Json).State | Should -Be 'Complete'
+    }
+    It 'says nothing when the last collection completed or there is no status' {
+        Format-CollectionStatus ([pscustomobject]@{ State = 'Complete'; UpdatedUtc = $script:Now.ToString('o') }) $script:Now | Should -BeNullOrEmpty
+        Format-CollectionStatus $null $script:Now | Should -BeNullOrEmpty
+    }
+    It 'describes a run in progress with the latest sample' {
+        $status = [pscustomobject]@{ State = 'Sampling'; UpdatedUtc = $script:Now.AddSeconds(-5).ToString('o'); CpuPercent = 23.4; DiskBusyPercent = 12; SampleCount = 40; MaintenanceRunning = $true }
+        $text = Format-CollectionStatus $status $script:Now
+        $text | Should -BeLike 'Collection Sampling (updated 5.0s ago): CPU 23.4%, disk 12% busy, maintenance running*40 samples so far'
+        $text | Should -Not -BeLike '*may have stopped*'
+    }
+    It 'warns when a run stopped updating' {
+        $status = [pscustomobject]@{ State = 'Sampling'; UpdatedUtc = $script:Now.AddMinutes(-20).ToString('o'); CpuPercent = 1; DiskBusyPercent = 1; SampleCount = 9 }
+        Format-CollectionStatus $status $script:Now | Should -BeLike '*the task may have stopped*'
+    }
+    It 'shows why a run failed' {
+        $status = [pscustomobject]@{ State = 'Failed'; UpdatedUtc = $script:Now.ToString('o'); Error = 'boom' }
+        Format-CollectionStatus $status $script:Now | Should -BeLike 'Collection Failed*: boom'
     }
 }
 

@@ -43,6 +43,7 @@
 .NOTES
     Last Modified: 2026-12-21
     Revision History:
+        2026-12-21 - Write a live status file at start; skip the disk test while maintenance runs.
         2026-12-21 - Add verified event 100 fields; stop waiting when Windows no longer logs boot analysis.
         2026-12-21 - Initial version
 #>
@@ -67,12 +68,16 @@ param(
 $StateRoot   = Join-Path $env:LOCALAPPDATA '_BootTimeAnalysis'
 $BootsPath   = Join-Path $StateRoot 'boots'
 $HistoryPath = Join-Path $StateRoot 'history.csv'
+$StatusPath  = Join-Path $StateRoot 'status.json'
 $TaskPath    = '\Custom Tasks\'
 $TaskName    = 'Analyze Boot Time'
 $KeepRecords = 60
 
+# The maintenance controller and what it starts are left out of CPU, and disk is not judged while it runs.
+$MaintenancePatterns = @('Invoke-MaintenanceController.ps1')
+
 # Keep these processes (and everything they start) out of the settle measurement.
-$ExcludePatterns = @('Invoke-MaintenanceController.ps1', 'Invoke-BootTimeAnalysis.ps1')
+$ExcludePatterns = @($MaintenancePatterns) + 'Invoke-BootTimeAnalysis.ps1'
 
 # Name script-launched processes on the timeline when their command line contains the pattern.
 $ProcessMarkers = @(
@@ -189,8 +194,15 @@ $Helpers = {
         }
     }
 
-    # Return the ids of processes matching a command-line pattern, plus everything they started.
-    function Get-ExcludedProcessId([object[]]$Snapshot, [string[]]$Patterns) {
+    # Test whether a process is a PowerShell host running a script, not just a process that mentions its name.
+    function Test-ScriptProcess([object]$Process, [string]$ScriptName) {
+        if ($Process.Name -notin 'pwsh.exe', 'powershell.exe' -or -not $Process.CommandLine) { return $false }
+
+        $Process.CommandLine -match ('(?i)\s-f(ile)?\s+"?[^"]*' + [regex]::Escape($ScriptName))
+    }
+
+    # Return the ids of PowerShell hosts running the named scripts (and any extra root ids), plus everything they started.
+    function Get-ExcludedProcessId([object[]]$Snapshot, [string[]]$Patterns, [int[]]$RootIds = @()) {
         $excluded = [Collections.Generic.HashSet[int]]::new()
         $children = @{}
 
@@ -201,12 +213,13 @@ $Helpers = {
             $children[$parent].Add([int]$p.ProcessId)
         }
 
-        # Start from every process whose command line names an excluded script.
+        # Start from every PowerShell host running an excluded script, plus any ids given outright.
         $queue = [Collections.Generic.Queue[int]]::new()
         foreach ($p in $Snapshot) {
-            $matched = $p.CommandLine -and ($Patterns | Where-Object { $p.CommandLine -like "*$_*" })
+            $matched = $Patterns | Where-Object { Test-ScriptProcess $p $_ }
             if ($matched -and $excluded.Add([int]$p.ProcessId)) { $queue.Enqueue([int]$p.ProcessId) }
         }
+        foreach ($id in $RootIds) { if ($excluded.Add($id)) { $queue.Enqueue($id) } }
 
         # Walk down the tree so descendants, such as WinGet under the controller, are excluded too.
         while ($queue.Count) {
@@ -220,8 +233,9 @@ $Helpers = {
 
     # Merge one process snapshot into the ledger and return the CPU activity since the previous one.
     function Update-ProcessLedger([hashtable]$Ledger, [object[]]$Snapshot, [datetime]$NowUtc, [object]$PreviousUtc, [int]$Cores) {
-        $skip     = Get-ExcludedProcessId $Snapshot $ExcludePatterns
-        $cpuDelta = 0.0
+        $skip        = Get-ExcludedProcessId $Snapshot $ExcludePatterns @($PID)
+        $maintenance = Get-ExcludedProcessId $Snapshot $MaintenancePatterns
+        $cpuDelta    = 0.0
 
         foreach ($p in $Snapshot) {
             if (-not $p.CreationDate -or [int]$p.ProcessId -eq 0) { continue }
@@ -254,8 +268,9 @@ $Helpers = {
 
         $seconds = [math]::Max(([datetime]$NowUtc - [datetime]$PreviousUtc).TotalSeconds, 0.1)
         [pscustomobject]@{
-            DurationSeconds = [math]::Round($seconds, 2)
-            CpuPercent      = [math]::Round(100 * $cpuDelta / ($seconds * [math]::Max($Cores, 1)), 2)
+            DurationSeconds    = [math]::Round($seconds, 2)
+            CpuPercent         = [math]::Round(100 * $cpuDelta / ($seconds * [math]::Max($Cores, 1)), 2)
+            MaintenanceRunning = [bool]$maintenance.Count
         }
     }
 
@@ -276,7 +291,9 @@ $Helpers = {
         $runStart = $null
 
         foreach ($sample in $Samples) {
-            $quiet = $sample.CpuPercent -le $MaxCpu -and $sample.DiskBusyPercent -le $MaxDisk
+            # Disk busy is system-wide and cannot be split by process, so skip it while maintenance runs.
+            $diskQuiet = $sample.MaintenanceRunning -or $sample.DiskBusyPercent -le $MaxDisk
+            $quiet     = $sample.CpuPercent -le $MaxCpu -and $diskQuiet
 
             # Any busy sample ends the quiet stretch.
             if (-not $quiet) { $runStart = $null; continue }
@@ -413,6 +430,26 @@ $Helpers = {
         @($text.TrimEnd() -split "\r?\n")
     }
 
+    # Describe an unfinished or failed collection, or return nothing when the last one completed.
+    function Format-CollectionStatus([object]$Status, [datetime]$NowUtc) {
+        if (-not $Status -or $Status.State -eq 'Complete') { return }
+
+        $age  = ($NowUtc - ([datetime]$Status.UpdatedUtc).ToUniversalTime()).TotalSeconds
+        $text = "Collection $($Status.State) (updated $(Format-Duration $age) ago)"
+
+        # Add what is known in each state.
+        if ($Status.State -eq 'Sampling') {
+            $note  = if ($Status.MaintenanceRunning) { ', maintenance running so disk is not judged' } else { '' }
+            $text += ": CPU $($Status.CpuPercent)%, disk $($Status.DiskBusyPercent)% busy$note; $($Status.SampleCount) samples so far"
+        }
+        if ($Status.State -eq 'Failed') { $text += ": $($Status.Error)" }
+
+        # A run that stopped updating usually means the task died or the PC shut down.
+        if ($age -gt 300 -and $Status.State -in 'Starting', 'Sampling', 'WaitingForWindows') { $text += '. No update for over 5 minutes; the task may have stopped.' }
+
+        $text
+    }
+
     # Build the readable report for one boot record.
     function Format-BootReport([object]$Record) {
         $lines = [Collections.Generic.List[string]]::new()
@@ -427,7 +464,7 @@ $Helpers = {
             $lines.Add('Settled: not measured - this record is a single snapshot taken with -NoWait.')
         }
         elseif ($null -ne $Record.SettledOffsetSeconds) {
-            $lines.Add("Settled: $(Format-Duration $Record.SettledOffsetSeconds) after kernel start (CPU <= $($Record.Criteria.CpuPercent)% and disk busy <= $($Record.Criteria.DiskPercent)% for $($Record.Criteria.StableSeconds)s; maintenance and this script excluded from CPU).")
+            $lines.Add("Settled: $(Format-Duration $Record.SettledOffsetSeconds) after kernel start (CPU <= $($Record.Criteria.CpuPercent)% and disk busy <= $($Record.Criteria.DiskPercent)% for $($Record.Criteria.StableSeconds)s; maintenance and this script excluded from CPU, and disk not judged while maintenance ran).")
         }
         else {
             $lines.Add("Settled: not reached within the wait limit ($(Format-Duration $Record.Criteria.MaxWaitSeconds)); the PC kept working above the quiet thresholds.")
@@ -566,13 +603,15 @@ $Helpers = {
             # Store each interval so the thresholds can be re-judged later from the record.
             if ($activity) {
                 $sample = [pscustomobject]@{
-                    OffsetSeconds   = [math]::Round(($now - $BootStartUtc).TotalSeconds, 1)
-                    DurationSeconds = $activity.DurationSeconds
-                    CpuPercent      = $activity.CpuPercent
-                    DiskBusyPercent = $diskNow.BusyPercent
-                    DiskMBPerSecond = $diskNow.MBPerSecond
+                    OffsetSeconds      = [math]::Round(($now - $BootStartUtc).TotalSeconds, 1)
+                    DurationSeconds    = $activity.DurationSeconds
+                    CpuPercent         = $activity.CpuPercent
+                    DiskBusyPercent    = $diskNow.BusyPercent
+                    DiskMBPerSecond    = $diskNow.MBPerSecond
+                    MaintenanceRunning = $activity.MaintenanceRunning
                 }
                 $samples.Add($sample)
+                Write-CollectionStatus 'Sampling' @{ SampleCount = $samples.Count; OffsetSeconds = $sample.OffsetSeconds; CpuPercent = $sample.CpuPercent; DiskBusyPercent = $sample.DiskBusyPercent; MaintenanceRunning = $sample.MaintenanceRunning }
                 $settled = Find-SettledOffset @($samples) $StableCpuPercent $StableDiskPercent $StableSeconds
             }
 
@@ -619,7 +658,7 @@ $Helpers = {
         # Mark when this repository's logon scripts and the first profile-running terminal began.
         foreach ($marker in $ProcessMarkers) {
             $pattern = $marker.Pattern
-            $found   = Get-FirstProcess $Entries { $_.CommandLine -like "*$pattern*" }
+            $found   = Get-FirstProcess $Entries { Test-ScriptProcess $_ $pattern }
             & $add (New-Milestone $marker.Key $marker.Name $found.Start $BootStartUtc 'Process start')
         }
         $interactive = Get-FirstProcess $Entries { $_.Name -eq 'pwsh.exe' -and $_.CommandLine -and -not $_.Excluded -and $_.CommandLine -notmatch $NonInteractivePattern }
@@ -691,6 +730,16 @@ $Helpers = {
         }
     }
 
+    # Write a small status file so a run in progress is visible before any boot record exists.
+    function Write-CollectionStatus([string]$State, [hashtable]$Detail = @{}) {
+        New-Item -ItemType Directory -Path $StateRoot -Force | Out-Null
+
+        $status = [ordered]@{ State = $State; UpdatedUtc = [datetime]::UtcNow.ToString('o'); ProcessId = $PID; Elevated = (Test-Elevation) }
+        foreach ($key in $Detail.Keys) { $status[$key] = $Detail[$key] }
+
+        $status | ConvertTo-Json | Set-Content -LiteralPath $StatusPath -Encoding utf8
+    }
+
     # Read Windows' event 100 once, returning the data and a note explaining its absence.
     function Read-WindowsBootData([datetime]$SinceUtc) {
         if (-not (Test-Elevation)) { return [pscustomobject]@{ Data = $null; Note = 'Windows boot analysis (event 100) needs an elevated shell; the logon task runs elevated.' } }
@@ -705,9 +754,11 @@ $Helpers = {
             if (-not $data) {
                 $last  = Get-WinEvent -FilterHashtable @{ LogName = $BootLog; Id = 100 } -MaxEvents 1 -ErrorAction SilentlyContinue
                 $stale = Test-BootAnalysisStale $(if ($last) { $last.TimeCreated.ToUniversalTime() } else { $null }) $SinceUtc
-                $note  = if ($stale -and $last) { "Windows has not logged a boot analysis (event 100) since $($last.TimeCreated.ToString('yyyy-MM-dd')), so none will appear for this boot." }
-                         elseif ($stale)        { 'Windows has never logged a boot analysis (event 100) on this PC.' }
-                         else                   { 'Windows has not logged its boot analysis (event 100) yet.' }
+
+                # Say which case applies so the report explains the empty section.
+                if ($stale -and $last) { $note = "Windows has not logged a boot analysis (event 100) since $($last.TimeCreated.ToString('yyyy-MM-dd')), so none will appear for this boot." }
+                elseif ($stale)        { $note = 'Windows has never logged a boot analysis (event 100) on this PC.' }
+                else                   { $note = 'Windows has not logged its boot analysis (event 100) yet.' }
             }
         }
         catch { $data = $null; $note = "Windows boot analysis could not be read: $($_.Exception.Message)" }
@@ -725,18 +776,33 @@ $Helpers = {
         $late           = ($collectorStart - $boot.StartUtc).TotalSeconds -gt $LateStartSeconds
         $single         = [bool]($NoWait -or $late)
 
-        # Sample the startup until the PC is quiet; a late start can only take one snapshot.
-        $sampling = Invoke-BootSampling $boot.StartUtc $single
-        $windows  = Read-WindowsBootData $boot.StartUtc
-        $record   = New-BootRecord $boot $sampling $collectorStart $late $windows.Data $windows.Note
-        Save-BootRecord $record
+        # Show a run in progress right away; the first record only exists once the desktop settles.
+        Write-CollectionStatus 'Starting' @{ BootStartLocal = $boot.StartUtc.ToLocalTime().ToString('yyyy-MM-dd HH:mm:ss'); Late = $late; SingleSnapshot = $single }
 
-        # Windows logs its own analysis a few minutes after boot, so poll for it and rewrite the record.
-        $deadline = $collectorStart.AddSeconds($MaxWaitSeconds)
-        while (-not $single -and -not $windows.Data -and -not $windows.Stale -and (Test-Elevation) -and [datetime]::UtcNow -lt $deadline) {
-            Start-Sleep -Seconds 15
-            $windows = Read-WindowsBootData $boot.StartUtc
-            if ($windows.Data) { Save-BootRecord (New-BootRecord $boot $sampling $collectorStart $late $windows.Data $windows.Note) }
+        try {
+            # Sample the startup until the PC is quiet; a late start can only take one snapshot.
+            $sampling = Invoke-BootSampling $boot.StartUtc $single
+            $windows  = Read-WindowsBootData $boot.StartUtc
+            $record   = New-BootRecord $boot $sampling $collectorStart $late $windows.Data $windows.Note
+            Save-BootRecord $record
+
+            # Windows logs its own analysis a few minutes after boot, so poll for it and rewrite the record.
+            $deadline = $collectorStart.AddSeconds($MaxWaitSeconds)
+            $polling  = -not $single -and -not $windows.Data -and -not $windows.Stale -and (Test-Elevation)
+            if ($polling) { Write-CollectionStatus 'WaitingForWindows' @{ RecordSaved = $true; SettledOffsetSeconds = $sampling.SettledOffset } }
+
+            while ($polling -and -not $windows.Data -and [datetime]::UtcNow -lt $deadline) {
+                Start-Sleep -Seconds 15
+                $windows = Read-WindowsBootData $boot.StartUtc
+                if ($windows.Data) { Save-BootRecord (New-BootRecord $boot $sampling $collectorStart $late $windows.Data $windows.Note) }
+            }
+
+            Write-CollectionStatus 'Complete' @{ BootStartLocal = $record.BootStartLocal; SettledOffsetSeconds = $sampling.SettledOffset; WindowsAnalysis = [bool]$windows.Data }
+        }
+        catch {
+            # Leave the reason where Show-BootReport can find it, then fail the task as before.
+            Write-CollectionStatus 'Failed' @{ Error = $_.Exception.Message }
+            throw
         }
 
         Write-Host "Saved boot record for $($record.BootStartLocal) to $BootsPath"
@@ -744,8 +810,13 @@ $Helpers = {
 
     # Print the latest boot report and a trend of recent boots.
     function Show-BootReport {
+        # A collection still running (or failed) is shown first, since its record may not exist yet.
+        $status = if (Test-Path -LiteralPath $StatusPath) { Get-Content -LiteralPath $StatusPath -Raw | ConvertFrom-Json } else { $null }
+        $busy   = Format-CollectionStatus $status ([datetime]::UtcNow)
+        if ($busy) { Write-Host $busy -ForegroundColor Yellow }
+
         $latest = Get-ChildItem -LiteralPath $BootsPath -Filter 'boot-*.txt' -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1
-        if (-not $latest) { Write-Host "No boot records yet in $BootsPath. Run with -Collect, or register the logon task with -Register."; return }
+        if (-not $latest) { Write-Host "No finished boot record yet in $BootsPath. Run with -Collect, or register the logon task with -Register."; return }
 
         Write-Host "`n$($latest.Name)" -ForegroundColor Cyan
         Get-Content -LiteralPath $latest.FullName | Out-Host

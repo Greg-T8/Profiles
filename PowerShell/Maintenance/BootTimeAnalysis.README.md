@@ -18,6 +18,8 @@ Task: `\Custom Tasks\Analyze Boot Time`. Runs `-Collect` at logon with **highest
 
 One record per boot in `%LOCALAPPDATA%\_BootTimeAnalysis\boots\` (`boot-<start>.json` and a readable `.txt`), plus `history.csv` for the trend. The newest 60 records are kept.
 
+**Watching a run.** The record is written only after the desktop settles, which can take several minutes. As soon as the task starts it creates `%LOCALAPPDATA%\_BootTimeAnalysis\status.json`, updated every sample with the state (`Starting`, `Sampling`, `WaitingForWindows`, `Complete`, or `Failed` with the error) and the latest CPU and disk numbers. Running `.\Invoke-BootTimeAnalysis.ps1` shows an unfinished or failed run above the last report, and warns if the status has not updated for 5 minutes (the task may have stopped).
+
 | Section | Source | Needs elevation |
 |---|---|---|
 | **Timeline**: kernel start, Session Manager (`smss`), `wininit`, sign-in, user profile loaded, shell logon tasks, Explorer, Startup Orchestrator, maintenance controller, first interactive PowerShell (this is where the profile runs), desktop settled | System, User Profile Service, and Shell-Core logs plus process start times | No |
@@ -31,7 +33,8 @@ Every timeline row shows seconds from kernel start (`At`) and the gap since the 
 
 The collector samples every 5 seconds from logon. The desktop has **settled** when CPU is at or below `-StableCpuPercent` (default 10%) **and** the physical disk is at or below `-StableDiskPercent` busy (default 10%) for `-StableSeconds` (default 30). The reported moment is the *start* of that quiet stretch. If that never happens within `-MaxWaitSeconds` (default 15 minutes), the report says so instead of guessing.
 
-- **Maintenance and this script are excluded from CPU.** Anything started by `Invoke-MaintenanceController.ps1` (WinGet, module and npm updates, which begin two minutes after logon) or by this script is left out, so updates do not hide the moment the desktop became usable. Disk busy is system-wide and cannot be split this way.
+- **Maintenance and this script are excluded from CPU.** Anything started by `Invoke-MaintenanceController.ps1` (WinGet, module and npm updates, which begin two minutes after logon) or by this script is left out, so updates do not hide the moment the desktop became usable.
+- **Disk is not judged while maintenance runs.** Disk busy is system-wide and cannot be split by process, so any interval in which the maintenance controller exists is judged on CPU alone (each sample records `MaintenanceRunning`). If maintenance does heavy disk work while boot work is also running, that boot's settle time can come out early; the CPU list still names what ran.
 - CPU is the share of *all* logical cores, so 10% on a 24-core PC is about 2.4 cores.
 - The per-sample numbers are stored in the record, so you can judge different thresholds later without a new boot.
 - A collector that starts more than `-LateStartSeconds` (default 15 minutes) after boot cannot see the startup. It takes one snapshot and the report says "not measured".
