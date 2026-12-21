@@ -6,7 +6,7 @@ Updates installed PowerShell modules and writes run logs.
 
 .DESCRIPTION
 Runs targeted or broad module maintenance for CurrentUser-installed modules.
-The script records update and cleanup output to indexed log files under %APPDATA%.
+The script records update and cleanup output to indexed log files under %LOCALAPPDATA%.
 
 .CONTEXT
 User login maintenance automation (Windows Task Scheduler)
@@ -58,8 +58,9 @@ Task Scheduler folder path used with -Register or -Unregister. Defaults to \Cust
 
 .NOTES
 Program: Invoke-PowerShellModuleUpdates.ps1
-Last Modified: 2026-11-25
+Last Modified: 2026-12-21
 Revision History:
+    2026-12-21 - Move the shared log folder from Roaming to Local AppData.
     2026-11-25 - Support controller log reporting and presentation.
     2026-11-21 - Batch cleanup discovery and log maintenance progress.
     2026-11-21 - Run cleanup for skipped and up-to-date modules.
@@ -390,8 +391,8 @@ $Helpers = {
             [int]$RetentionDaysOverride = -1
         )
 
-        # Create and return update log paths under %APPDATA%.
-        $logDirectory = Join-Path -Path $env:APPDATA -ChildPath '_UserPackageAndModuleUpdates'
+        # Create and return update log paths under %LOCALAPPDATA%.
+        $logDirectory = Join-Path -Path $env:LOCALAPPDATA -ChildPath '_UserPackageAndModuleUpdates'
         if (-not (Test-Path -Path $logDirectory)) {
             New-Item -Path $logDirectory -ItemType Directory -Force | Out-Null
         }

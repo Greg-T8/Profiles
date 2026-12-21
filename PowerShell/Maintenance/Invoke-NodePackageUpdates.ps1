@@ -14,8 +14,9 @@
     Greg Tate & coding agent
 
 .NOTES
-    Last Modified: 2026-11-25
+    Last Modified: 2026-12-21
     Revision History:
+        2026-12-21 - Move the shared log folder from Roaming to Local AppData.
         2026-11-25 - Support controller log reporting and presentation.
         2026-11-25 - Distinguish npm install counts from version comparison results.
         2026-11-25 - Log global dependency version changes around npm updates.
@@ -180,7 +181,7 @@ $Helpers = {
 
     function Invoke-NodePackageUpdate {
         # Record npm output and preserve a failure exit code for Task Scheduler.
-        $logDirectory = Join-Path $env:APPDATA '_UserPackageAndModuleUpdates'
+        $logDirectory = Join-Path $env:LOCALAPPDATA '_UserPackageAndModuleUpdates'
         $null = New-Item -ItemType Directory -Path $logDirectory -Force
         $datePrefix = Get-Date -Format 'yyyy-MM-dd'
         $index = 1

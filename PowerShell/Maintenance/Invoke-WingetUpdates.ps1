@@ -74,6 +74,7 @@
 .NOTES
     Last Modified: 2026-12-21
     Revision History:
+        2026-12-21 - Move the shared log folder from Roaming to Local AppData.
         2026-12-21 - Count a package as updated only when WinGet reports success and the installed version changes.
         2026-11-25 - Support controller log reporting and presentation.
 #>
@@ -210,7 +211,7 @@ $Helpers = {
         )
 
         # Create and return update log path under the shared AppData log folder used by Invoke-PowerShellModuleUpdates.
-        $logDirectory = Join-Path -Path $env:APPDATA -ChildPath '_UserPackageAndModuleUpdates'
+        $logDirectory = Join-Path -Path $env:LOCALAPPDATA -ChildPath '_UserPackageAndModuleUpdates'
         if (-not (Test-Path -Path $logDirectory)) {
             if ($PSCmdlet.ShouldProcess($logDirectory, 'Create log directory')) {
                 New-Item -Path $logDirectory -ItemType Directory -Force | Out-Null

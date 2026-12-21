@@ -5,7 +5,7 @@ Removes old files from the Snagit Captures folder and writes indexed logs.
 .DESCRIPTION
 Deletes files older than a configured age from the Snagit Captures folder,
 then outputs cleanup totals for files removed and total size reclaimed.
-Logs are written to date-indexed files under %APPDATA%\_UserPackageAndModuleUpdates.
+Logs are written to date-indexed files under %LOCALAPPDATA%\_UserPackageAndModuleUpdates.
 
 .CONTEXT
 User login maintenance automation (Windows Task Scheduler)
@@ -144,7 +144,7 @@ $Main = {
 # Define helper functions used by the main orchestration flow.
 $Helpers = {
     function New-CleanupLogContext {
-        # Create and return indexed cleanup log paths under %APPDATA%.
+        # Create and return indexed cleanup log paths under %LOCALAPPDATA%.
         param(
             [Parameter(Mandatory)]
             [hashtable]$LogRetentionConfig,
@@ -152,7 +152,7 @@ $Helpers = {
             [int]$RetentionDaysOverride = -1
         )
 
-        $logDirectory = Join-Path -Path $env:APPDATA -ChildPath '_UserPackageAndModuleUpdates'
+        $logDirectory = Join-Path -Path $env:LOCALAPPDATA -ChildPath '_UserPackageAndModuleUpdates'
         if (-not (Test-Path -Path $logDirectory)) {
             New-Item -Path $logDirectory -ItemType Directory -Force | Out-Null
         }

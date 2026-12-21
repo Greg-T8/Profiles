@@ -15,6 +15,7 @@
 .NOTES
     Last Modified: 2026-12-21
     Revision History:
+        2026-12-21 - Move the shared log folder from Roaming to Local AppData.
         2026-12-21 - Delay the logon task trigger by 2 minutes.
         2026-11-25 - Fix evidence filter pattern syntax.
         2026-11-25 - Include npm run timing and package-change summary.
@@ -89,7 +90,7 @@ $Helpers = {
 
     function Invoke-MaintenanceRun {
         # Run each stage even after a failure and always present the report.
-        $directory = Join-Path $env:APPDATA '_UserPackageAndModuleUpdates'
+        $directory = Join-Path $env:LOCALAPPDATA '_UserPackageAndModuleUpdates'
         $null = New-Item -ItemType Directory -Path $directory -Force
         $date = Get-Date -Format 'yyyy-MM-dd'
         $index = 1
