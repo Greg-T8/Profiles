@@ -72,8 +72,9 @@
     Greg Tate & coding agent
 
 .NOTES
-    Last Modified: 2026-11-25
+    Last Modified: 2026-12-21
     Revision History:
+        2026-12-21 - Count a package as updated only when WinGet reports success and the installed version changes.
         2026-11-25 - Support controller log reporting and presentation.
 #>
 
@@ -981,7 +982,20 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
                 # Apply upgrades one package at a time to preserve per-package status logging.
                 foreach ($package in $availableUpdates) {
                     try {
-                        $package | Update-WinGetPackage -Mode Silent -Confirm:$false -ErrorAction Stop | Out-Null
+                        $updateResult = $package | Update-WinGetPackage -Mode Silent -Confirm:$false -ErrorAction Stop
+
+                        # The module can return a failed status without throwing, so surface it as an error.
+                        if ($updateResult -and $updateResult.PSObject.Properties['Status'] -and "$($updateResult.Status)" -ne 'Ok') {
+                            throw "WinGet reported status '$($updateResult.Status)' (extended error code $($updateResult.ExtendedErrorCode))."
+                        }
+
+                        # Confirm the installed version changed, since failed portable upgrades can leave it untouched.
+                        $installedAfter = @(Get-WinGetPackage -Id $package.Id -MatchOption Equals -ErrorAction Stop) |
+                            Select-Object -First 1
+                        if (-not $installedAfter -or "$($installedAfter.InstalledVersion)" -eq "$($package.InstalledVersion)") {
+                            throw "Installed version is still $($package.InstalledVersion) after the upgrade; the package was not updated."
+                        }
+
                         $successfulUpdates += 1
 
                         if ($package.AvailableVersions -and $package.AvailableVersions.Count -gt 0) {
