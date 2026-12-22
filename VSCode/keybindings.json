@@ -803,5 +803,25 @@
   {
     "key": "alt+e",
     "command": "workbench.action.focusActiveEditorGroup"
+  },
+  {
+    "key": "ctrl+shift+a",
+    "command": "-workbench.action.openAgentsWindow",
+    "when": "chatHasCreatedSessionInAgentsWindow && config.chat.agent.enabled && !accessibilityModeEnabled && !chatSetupDisabledInWorkspace && !chatSetupHidden && !isAuxiliaryWindow && !isSessionsWindow"
+  },
+  {
+    // Terminal: Select all text in the buffer (matches Windows Terminal)
+    "key": "ctrl+shift+a",
+    "command": "workbench.action.terminal.selectAll",
+    "when": "terminalFocus"
+  },
+  {
+    // Herdr: Edit scrollback. Sends the prefix (ctrl+`) followed by "e".
+    "key": "ctrl+shift+e",
+    "command": "workbench.action.terminal.sendSequence",
+    "args": {
+      "text": "\u001b[96;5ue"
+    },
+    "when": "terminalFocus"
   }
 ]
