@@ -72,8 +72,9 @@
     Greg Tate & coding agent
 
 .NOTES
-    Last Modified: 2026-12-21
+    Last Modified: 2026-12-22
     Revision History:
+        2026-12-22 - Restart programs that were running before their package upgrade, launched unelevated.
         2026-12-21 - Move the shared log folder from Roaming to Local AppData.
         2026-12-21 - Count a package as updated only when WinGet reports success and the installed version changes.
         2026-11-25 - Support controller log reporting and presentation.
@@ -882,6 +883,172 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
             Out-Null
     }
 
+    # Find a package's install folder from its uninstall registry entry; returns $null when it cannot be determined.
+    function Get-PackageInstallLocation {
+        param(
+            [Parameter(Mandatory)]
+            [psobject]$Package
+        )
+
+        try {
+            # Compare names without spaces or punctuation because WinGet and the uninstall entry can differ ("WisprFlow" vs "Wispr Flow").
+            $packageNames = @($Package.Name, ("$($Package.Id)" -split '\.')[-1]) |
+                ForEach-Object { ("$_" -replace '[^A-Za-z0-9]', '').ToLowerInvariant() } |
+                Where-Object { $_ }
+
+            $uninstallKeys = @(
+                'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+                'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+                'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+            )
+            $entries = @(Get-ItemProperty -Path $uninstallKeys -ErrorAction SilentlyContinue |
+                    Where-Object { $_.InstallLocation })
+
+            # Never treat a shared parent folder as one package's install folder.
+            $sharedFolders = @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LOCALAPPDATA, $env:SystemRoot) |
+                Where-Object { $_ } |
+                ForEach-Object { $_.TrimEnd('\') }
+
+            foreach ($entry in $entries) {
+                $entryNames = @("$($entry.DisplayName)", "$($entry.PSChildName)") |
+                    ForEach-Object { ($_ -replace '[^A-Za-z0-9]', '').ToLowerInvariant() }
+                $location = "$($entry.InstallLocation)".Trim().Trim('"').TrimEnd('\')
+
+                if (-not ($entryNames | Where-Object { $_ -in $packageNames })) {
+                    continue
+                }
+
+                if ($location.Length -gt 3 -and $location -notin $sharedFolders -and (Test-Path -LiteralPath $location -PathType Container)) {
+                    return $location
+                }
+            }
+        }
+        catch {
+            # Restart handling is best effort and must never block the upgrade itself.
+        }
+
+        return $null
+    }
+
+    # Return the running processes whose executable lives under an install folder.
+    function Get-ProcessInInstallLocation {
+        param(
+            [string]$InstallLocation
+        )
+
+        if ([string]::IsNullOrWhiteSpace($InstallLocation)) {
+            return @()
+        }
+
+        # Match on a folder boundary so "C:\Apps\Foo" does not also match "C:\Apps\FooBar".
+        $rootPrefix = $InstallLocation.TrimEnd('\') + '\'
+        return @(Get-CimInstance -ClassName Win32_Process -ErrorAction Stop |
+                Where-Object {
+                    $_.ExecutablePath -and
+                    $_.ExecutablePath.StartsWith($rootPrefix, [StringComparison]::OrdinalIgnoreCase)
+                })
+    }
+
+    # List the top-level programs a package currently has running, with a path that still works after an upgrade.
+    function Get-RunningPackageProgram {
+        param(
+            [string]$InstallLocation
+        )
+
+        try {
+            $processes = @(Get-ProcessInInstallLocation -InstallLocation $InstallLocation)
+            $processIds = @($processes | ForEach-Object { $_.ProcessId })
+
+            # Keep only the parent process of each program, not its helper and renderer children.
+            $programs = foreach ($process in ($processes | Where-Object { $_.ParentProcessId -notin $processIds })) {
+                $launchPath = $process.ExecutablePath
+                $executableFolder = Split-Path -Path $launchPath -Parent
+
+                # Squirrel apps run from a versioned app-* folder that the upgrade replaces; launch the stable stub in the install root instead.
+                if ((Split-Path -Path $executableFolder -Leaf) -match '^app-\d') {
+                    $stubPath = Join-Path -Path (Split-Path -Path $executableFolder -Parent) -ChildPath (Split-Path -Path $launchPath -Leaf)
+                    if (Test-Path -LiteralPath $stubPath -PathType Leaf) {
+                        $launchPath = $stubPath
+                    }
+                }
+
+                [pscustomobject]@{
+                    Name       = $process.Name
+                    LaunchPath = $launchPath
+                }
+            }
+
+            return @($programs | Sort-Object -Property LaunchPath -Unique)
+        }
+        catch {
+            return @()
+        }
+    }
+
+    # Start a program as the signed-in desktop user so an elevated maintenance task does not make it run as administrator.
+    function Start-ProgramUnelevated {
+        param(
+            [Parameter(Mandatory)]
+            [string]$Path
+        )
+
+        $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+
+        # Hand the launch to Explorer when elevated, because it starts programs at the desktop user's normal level.
+        if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+            $explorerPath = Join-Path -Path $env:SystemRoot -ChildPath 'explorer.exe'
+            Start-Process -FilePath $explorerPath -ArgumentList "`"$Path`""
+        }
+        else {
+            Start-Process -FilePath $Path -WorkingDirectory (Split-Path -Path $Path -Parent)
+        }
+    }
+
+    # Relaunch programs that were running before a package upgrade and are no longer running afterward.
+    function Restore-RunningPackageProgram {
+        param(
+            [object[]]$Program,
+
+            [string]$InstallLocation,
+
+            [Parameter(Mandatory)]
+            [string]$WinGetLogPath
+        )
+
+        foreach ($item in @($Program)) {
+            try {
+                # Allow a few seconds for an installer that restarts its own app before launching a second copy.
+                $deadline = (Get-Date).AddSeconds(5)
+                do {
+                    $isRunning = @(Get-ProcessInInstallLocation -InstallLocation $InstallLocation |
+                            Where-Object { $_.Name -eq $item.Name }).Count -gt 0
+                    if ($isRunning) {
+                        break
+                    }
+
+                    Start-Sleep -Seconds 1
+                } while ((Get-Date) -lt $deadline)
+
+                # Skip the launch when the program is already back, or when its launcher no longer exists.
+                if ($isRunning) {
+                    "Restart not needed: $($item.Name) is already running." | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
+                    continue
+                }
+
+                if (-not (Test-Path -LiteralPath $item.LaunchPath -PathType Leaf)) {
+                    "Restart skipped: $($item.LaunchPath) was not found after the upgrade." | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
+                    continue
+                }
+
+                Start-ProgramUnelevated -Path $item.LaunchPath
+                "Restarted $($item.Name) after the upgrade: $($item.LaunchPath)" | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
+            }
+            catch {
+                "Restart failed for $($item.Name): $($_.Exception.Message)" | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
+            }
+        }
+    }
+
     function Invoke-WinGetUpdate {
         <#
         .SYNOPSIS
@@ -982,6 +1149,10 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
 
                 # Apply upgrades one package at a time to preserve per-package status logging.
                 foreach ($package in $availableUpdates) {
+                    # Remember which of this package's programs are running so they can be restarted after the upgrade.
+                    $installLocation = Get-PackageInstallLocation -Package $package
+                    $runningPrograms = @(Get-RunningPackageProgram -InstallLocation $installLocation)
+
                     try {
                         $updateResult = $package | Update-WinGetPackage -Mode Silent -Confirm:$false -ErrorAction Stop
 
@@ -1011,6 +1182,10 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
                     catch {
                         # Continue processing remaining packages while capturing update failures.
                         $skippedPackageLines.Add("  - $($package.Name) [$($package.Id)] (error: $($_.Exception.Message))")
+                    }
+                    finally {
+                        # Restart programs the upgrade closed, whether or not the upgrade succeeded.
+                        Restore-RunningPackageProgram -Program $runningPrograms -InstallLocation $installLocation -WinGetLogPath $WinGetLogPath
                     }
                 }
 
