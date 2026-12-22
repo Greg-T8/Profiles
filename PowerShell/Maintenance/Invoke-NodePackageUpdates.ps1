@@ -4,8 +4,11 @@
 
 .DESCRIPTION
     Updates global npm packages, compares before-and-after versions, and opens an
-    indexed maintenance log. Register or unregister the current user's Windows
-    logon task with the supplied switches.
+    indexed maintenance log. Then updates the global agent skills managed by the
+    skills CLI (for example, mattpocock/skills): updates existing skills, installs
+    newly published ones (discover), and removes skills deleted upstream (prune),
+    logging each skill that was added, updated, or pruned. Register or unregister the current user's Windows logon task with the
+    supplied switches.
 
 .CONTEXT
     Windows logon maintenance automation.
@@ -14,8 +17,10 @@
     Greg Tate & coding agent
 
 .NOTES
-    Last Modified: 2026-12-21
+    Last Modified: 2026-12-22
     Revision History:
+        2026-12-22 - Discover newly published skills and prune skills deleted upstream, logging each one.
+        2026-12-22 - Update global agent skills with the skills CLI and log each skill that changed.
         2026-12-21 - Move the shared log folder from Roaming to Local AppData.
         2026-11-25 - Support controller log reporting and presentation.
         2026-11-25 - Distinguish npm install counts from version comparison results.
@@ -179,6 +184,222 @@ $Helpers = {
         }
     }
 
+    function Get-AgentSkillSnapshot {
+        # Read each globally installed agent skill's source and content hash from the skills lock file.
+        param(
+            [string]$LockPath = (Join-Path $HOME '.agents\.skill-lock.json')
+        )
+
+        $snapshot = @{}
+
+        # A missing lock file means no skills are installed yet.
+        if (-not (Test-Path -LiteralPath $LockPath -PathType Leaf)) {
+            return $snapshot
+        }
+
+        $lock = Get-Content -LiteralPath $LockPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+        foreach ($entry in $lock.skills.PSObject.Properties) {
+            $snapshot[$entry.Name] = [pscustomobject]@{
+                Source = [string]$entry.Value.source
+                Hash   = [string]$entry.Value.skillFolderHash
+            }
+        }
+
+        return $snapshot
+    }
+
+    function Write-AgentSkillChanges {
+        # Write added, pruned, and updated agent skills to the run log in the controller's evidence format.
+        param(
+            [Parameter(Mandatory)]
+            [hashtable]$Before,
+
+            [Parameter(Mandatory)]
+            [hashtable]$After,
+
+            [Parameter(Mandatory)]
+            [string]$LogPath
+        )
+
+        $addedCount = 0
+        $prunedCount = 0
+        $updatedCount = 0
+        $skillNames = @($Before.Keys + $After.Keys | Sort-Object -Unique)
+
+        # Compare each skill's content hash between the two snapshots.
+        foreach ($skillName in $skillNames) {
+            if (-not $Before.ContainsKey($skillName)) {
+                "Added: skill $skillName ($($After[$skillName].Source)) - new upstream, discovered" | Out-File -FilePath $LogPath -Append
+                $addedCount++
+            }
+            elseif (-not $After.ContainsKey($skillName)) {
+                "Removed: skill $skillName ($($Before[$skillName].Source)) - deleted upstream, pruned" | Out-File -FilePath $LogPath -Append
+                $prunedCount++
+            }
+            elseif ($Before[$skillName].Hash -ne $After[$skillName].Hash) {
+                $beforeHash = $Before[$skillName].Hash.Substring(0, [Math]::Min(7, $Before[$skillName].Hash.Length))
+                $afterHash = $After[$skillName].Hash.Substring(0, [Math]::Min(7, $After[$skillName].Hash.Length))
+                "Updated: skill $skillName ($($After[$skillName].Source)) $beforeHash -> $afterHash" | Out-File -FilePath $LogPath -Append
+                $updatedCount++
+            }
+        }
+
+        "Summary: agent skills: $($After.Count) installed, $addedCount added, $prunedCount pruned, $updatedCount updated." | Out-File -FilePath $LogPath -Append
+    }
+
+    function Get-DeletedUpstreamSkill {
+        # Ask the skills CLI which installed global skills no longer exist in their source repository.
+        param(
+            [Parameter(Mandatory)]
+            [string]$SkillsPath
+        )
+
+        $output = & $SkillsPath check --global --json 2>$null | Out-String
+        if ($LASTEXITCODE -ne 0) {
+            throw "skills check exited with code $LASTEXITCODE."
+        }
+
+        # The JSON array follows a few progress lines; it starts at the first line that begins with a bracket.
+        $arrayStart = [regex]::Match($output, '(?m)^\[')
+        if (-not $arrayStart.Success) {
+            return @()
+        }
+
+        $results = $output.Substring($arrayStart.Index) | ConvertFrom-Json -ErrorAction Stop
+        return @($results | Where-Object { $_.status -eq 'skipped' -and $_.reason -eq 'Deleted upstream' })
+    }
+
+    function Test-AgentSkillModifiedLocally {
+        # Report whether a skill's files changed after the CLI installed it, so a local edit is never pruned.
+        param(
+            [Parameter(Mandatory)]
+            [string]$Name,
+
+            [string]$LockPath = (Join-Path $HOME '.agents\.skill-lock.json'),
+
+            [string]$SkillsRoot = (Join-Path $HOME '.agents\skills')
+        )
+
+        $folder = Join-Path -Path $SkillsRoot -ChildPath $Name
+        if (-not (Test-Path -LiteralPath $folder -PathType Container)) {
+            return $false
+        }
+
+        # Compare the newest file time with the install time recorded in the lock file.
+        $lock = Get-Content -LiteralPath $LockPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+        $installedAt = $lock.skills.$Name.updatedAt
+        if ($installedAt -is [datetime]) {
+            $installedAtUtc = $installedAt.ToUniversalTime()
+        }
+        else {
+            $installedAtUtc = [datetimeoffset]::Parse([string]$installedAt).UtcDateTime
+        }
+
+        $newestFile = Get-ChildItem -LiteralPath $folder -Recurse -File -Force |
+            Measure-Object -Property LastWriteTimeUtc -Maximum
+
+        # Allow two minutes of slack because the CLI writes files and the lock entry moments apart.
+        return ($null -ne $newestFile.Maximum -and $newestFile.Maximum -gt $installedAtUtc.AddMinutes(2))
+    }
+
+    function Remove-DeletedUpstreamSkill {
+        # Remove skills deleted upstream unless edited locally; the lock file comparison reports what was removed.
+        param(
+            [Parameter(Mandatory)]
+            [string]$SkillsPath,
+
+            [Parameter(Mandatory)]
+            [string]$LogPath
+        )
+
+        $deletedSkills = @(Get-DeletedUpstreamSkill -SkillsPath $SkillsPath)
+        if ($deletedSkills.Count -gt 0) {
+            'Agent skills: the CLI skips deletion for global skills in non-interactive mode, so the script prunes these with skills remove.' | Out-File -FilePath $LogPath -Append
+        }
+
+        # Handle each deleted-upstream skill separately so one failure does not block the rest.
+        foreach ($skill in $deletedSkills) {
+            $skillName = [string]$skill.name
+
+            # Reject unexpected names because the value becomes a folder path and a command argument.
+            if ($skillName -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$') {
+                "WARNING: Not pruning skill '$skillName': the name is not a plain skill name." | Out-File -FilePath $LogPath -Append
+                continue
+            }
+
+            if (Test-AgentSkillModifiedLocally -Name $skillName) {
+                "WARNING: Not pruning skill $skillName ($($skill.source)): it was deleted upstream, but its files changed after installation." | Out-File -FilePath $LogPath -Append
+                continue
+            }
+
+            $removeOutput = & $SkillsPath remove $skillName --global --yes 2>&1 | Out-String
+            if ($LASTEXITCODE -ne 0) {
+                "WARNING: Could not prune skill $skillName ($($skill.source)): skills remove exited with code $LASTEXITCODE. $($removeOutput.Trim())" | Out-File -FilePath $LogPath -Append
+            }
+        }
+    }
+
+    function Invoke-AgentSkillUpdate {
+        # Update global agent skills and log what changed; return $false when the update fails.
+        param(
+            [Parameter(Mandatory)]
+            [string]$LogPath
+        )
+
+        # The skills CLI is itself a global npm package; log a warning and skip when it is absent.
+        $skillsCommand = Get-Command skills.cmd -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $skillsCommand) {
+            'WARNING: The skills CLI was not found; agent skill updates were skipped.' | Out-File -FilePath $LogPath -Append
+            return $true
+        }
+
+        # Capture the installed skills before updating so changes can be reported.
+        $beforeSnapshot = $null
+        try {
+            $beforeSnapshot = Get-AgentSkillSnapshot
+        }
+        catch {
+            "WARNING: Could not read the agent skill lock file before updating: $_" | Out-File -FilePath $LogPath -Append
+        }
+
+        # Update installed skills and discover newly published ones from the same sources.
+        'Agent skills: running skills update --global --yes --discover' | Out-File -FilePath $LogPath -Append
+        $cliOutput = & $skillsCommand.Source update --global --yes --discover 2>&1 | Out-String
+        $exitCode = $LASTEXITCODE
+
+        # Drop the CLI's terminal escape codes and spinner frames so the log keeps only readable progress lines.
+        $cliOutput -replace '\x1B\[[0-9;?]*[A-Za-z]', "`n" -split '\r?\n' |
+            Where-Object { $_.Trim() -and $_ -notmatch '^\s*[\u25D0-\u25D3]\s+Downloading' } |
+            Out-File -FilePath $LogPath -Append
+
+        # Prune after updating; the CLI's own --prune cannot remove global skills, so the script does it.
+        if ($exitCode -eq 0) {
+            try {
+                Remove-DeletedUpstreamSkill -SkillsPath $skillsCommand.Source -LogPath $LogPath
+            }
+            catch {
+                "WARNING: Could not check for skills deleted upstream: $_" | Out-File -FilePath $LogPath -Append
+            }
+        }
+
+        # Compare the lock file with the captured inventory to name each changed skill.
+        if ($null -ne $beforeSnapshot) {
+            try {
+                Write-AgentSkillChanges -Before $beforeSnapshot -After (Get-AgentSkillSnapshot) -LogPath $LogPath
+            }
+            catch {
+                "WARNING: Could not read the agent skill lock file after updating: $_" | Out-File -FilePath $LogPath -Append
+            }
+        }
+
+        if ($exitCode -ne 0) {
+            "ERROR: skills update exited with code $exitCode." | Out-File -FilePath $LogPath -Append
+            return $false
+        }
+
+        return $true
+    }
+
     function Invoke-NodePackageUpdate {
         # Record npm output and preserve a failure exit code for Task Scheduler.
         $logDirectory = Join-Path $env:LOCALAPPDATA '_UserPackageAndModuleUpdates'
@@ -224,7 +445,13 @@ $Helpers = {
             if ($exitCode -ne 0) {
                 throw "npm exited with code $exitCode."
             }
+
+            # Update agent skills after npm so the skills CLI itself is already current.
+            $skillUpdateSucceeded = Invoke-AgentSkillUpdate -LogPath $logPath
             "===== npm global update completed: $(Get-Date -Format s) =====" | Out-File -FilePath $logPath -Append
+            if (-not $skillUpdateSucceeded) {
+                throw 'The agent skill update failed.'
+            }
         }
         catch {
             "ERROR: $_" | Out-File -FilePath $logPath -Append
