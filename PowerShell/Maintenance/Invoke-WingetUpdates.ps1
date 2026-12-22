@@ -35,6 +35,11 @@
 .PARAMETER TaskPath
     Task Scheduler folder path used with -Register or -Unregister. Defaults to \Custom Tasks\.
 
+.PARAMETER UserScopeUpdate
+    Internal mode started by the on-demand 'Update WinGet User-Scope Apps' task. Upgrades
+    the packages named in the request file at normal user privileges, because WinGet refuses
+    to change user-scope portable packages from an elevated process (0x8A15007D).
+
 .EXAMPLE
     .\Invoke-WingetUpdates.ps1 -Register
 
@@ -74,6 +79,8 @@
 .NOTES
     Last Modified: 2026-12-22
     Revision History:
+        2026-12-22 - Upgrade user-scope portable packages through an unelevated on-demand task (WinGet 1.30 rejects them when elevated).
+        2026-12-22 - Wait up to 30 seconds for the installed version to change, because some installers finish after WinGet returns.
         2026-12-22 - Restart programs that were running before their package upgrade, launched unelevated.
         2026-12-21 - Move the shared log folder from Roaming to Local AppData.
         2026-12-21 - Count a package as updated only when WinGet reports success and the installed version changes.
@@ -101,6 +108,9 @@ param(
     [Parameter(Mandatory, ParameterSetName = 'Unregister')]
     [switch]$Unregister,
 
+    [Parameter(Mandatory, ParameterSetName = 'UserScopeUpdate')]
+    [switch]$UserScopeUpdate,
+
     [Parameter(ParameterSetName = 'Register')]
     [Parameter(ParameterSetName = 'Unregister')]
     [ValidateNotNullOrEmpty()]
@@ -123,7 +133,18 @@ $WinGetClientConfig = @{
     PinStatePath    = Join-Path -Path $env:LOCALAPPDATA -ChildPath 'GregTate\WinGetClientPin\state.json'
 }
 
+# Task and file locations used to hand user-scope portable packages to an unelevated task.
+$UserScopeConfig = @{
+    TaskName       = 'Update WinGet User-Scope Apps'
+    TaskPath       = '\Custom Tasks\'
+    ScriptPath     = $PSCommandPath
+    RequestPath    = Join-Path -Path $env:LOCALAPPDATA -ChildPath 'GregTate\WinGetUserScope\request.json'
+    ResultPath     = Join-Path -Path $env:LOCALAPPDATA -ChildPath 'GregTate\WinGetUserScope\result.json'
+    TimeoutMinutes = 15
+}
+
 # Capture input values for the Main orchestration block.
+$RunUserScopeUpdate = $UserScopeUpdate.IsPresent
 $ConfiguredRetentionDays = $RetentionDays
 $RunToastTest = $TestToast.IsPresent
 $SetWinGetClientPin = $PinWinGetClient.IsPresent
@@ -146,13 +167,22 @@ $Main = {
 
         if ($UnregisterTask) {
             Unregister-MaintenanceTask -Context $context
+            Unregister-MaintenanceTask -Context $context -Name $UserScopeConfig.TaskName
             return
         }
 
         Confirm-TaskRegistrationPrerequisite -Context $context
         Register-MaintenanceTask -Context $context
+        Register-UserScopeTask -TaskPath $context.TaskPath -ScriptPath $context.ScriptPath
         Confirm-MaintenanceTask -Context $context
         Show-TaskRegistrationResult -Context $context
+        Show-UserScopeTaskResult -Context $context
+        return
+    }
+
+    # Run the unelevated worker that the elevated update pass starts for user-scope portable packages.
+    if ($RunUserScopeUpdate) {
+        Invoke-UserScopeUpdateRequest
         return
     }
 
@@ -985,6 +1015,32 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
         }
     }
 
+    # Report whether the current process runs with administrator rights.
+    function Test-ElevatedSession {
+        $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+
+        return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    }
+
+    # Report whether a package is a portable app in the current user's scope, which WinGet refuses to change from an elevated process.
+    function Test-UserScopePortablePackage {
+        param(
+            [Parameter(Mandatory)]
+            [psobject]$Package
+        )
+
+        # WinGet registers portable packages under HKCU as "<PackageId>_<SourceIdentifier>" with an installer type of portable.
+        $idPrefix = "$($Package.Id)_"
+        $entry = Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+            Where-Object {
+                $_.PSChildName.StartsWith($idPrefix, [StringComparison]::OrdinalIgnoreCase) -and
+                $_.WinGetInstallerType -eq 'portable'
+            } |
+            Select-Object -First 1
+
+        return [bool]$entry
+    }
+
     # Start a program as the signed-in desktop user so an elevated maintenance task does not make it run as administrator.
     function Start-ProgramUnelevated {
         param(
@@ -992,10 +1048,8 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
             [string]$Path
         )
 
-        $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
-
         # Hand the launch to Explorer when elevated, because it starts programs at the desktop user's normal level.
-        if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        if (Test-ElevatedSession) {
             $explorerPath = Join-Path -Path $env:SystemRoot -ChildPath 'explorer.exe'
             Start-Process -FilePath $explorerPath -ArgumentList "`"$Path`""
         }
@@ -1047,6 +1101,238 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
                 "Restart failed for $($item.Name): $($_.Exception.Message)" | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
             }
         }
+    }
+
+    # Wait for a package's installed version to change, because some installers finish in the background after WinGet returns.
+    function Wait-InstalledVersionChange {
+        param(
+            [Parameter(Mandatory)]
+            [psobject]$Package,
+
+            [int]$TimeoutSeconds = 30
+        )
+
+        $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+
+        # Re-read the installed version until it differs from the pre-upgrade version or the wait expires.
+        do {
+            $installedAfter = @(Get-WinGetPackage -Id $Package.Id -MatchOption Equals -ErrorAction Stop) |
+                Select-Object -First 1
+            if ($installedAfter -and "$($installedAfter.InstalledVersion)" -ne "$($Package.InstalledVersion)") {
+                return $installedAfter
+            }
+
+            Start-Sleep -Seconds 2
+        } while ((Get-Date) -lt $deadline)
+
+        return $null
+    }
+
+    # Upgrade one package, restart the programs it had running, and return its log line with a success flag.
+    function Update-PackageWithRestart {
+        param(
+            [Parameter(Mandatory)]
+            [psobject]$Package,
+
+            [Parameter(Mandatory)]
+            [string]$WinGetLogPath
+        )
+
+        # Remember which of this package's programs are running so they can be restarted after the upgrade.
+        $installLocation = Get-PackageInstallLocation -Package $Package
+        $runningPrograms = @(Get-RunningPackageProgram -InstallLocation $installLocation)
+
+        try {
+            $updateResult = $Package | Update-WinGetPackage -Mode Silent -Confirm:$false -ErrorAction Stop
+
+            # The module can return a failed status without throwing, so surface it as an error.
+            if ($updateResult -and $updateResult.PSObject.Properties['Status'] -and "$($updateResult.Status)" -ne 'Ok') {
+                throw "WinGet reported status '$($updateResult.Status)' (extended error code $($updateResult.ExtendedErrorCode))."
+            }
+
+            # Confirm the installed version changed, since failed portable upgrades can leave it untouched.
+            $installedAfter = Wait-InstalledVersionChange -Package $Package
+            if (-not $installedAfter) {
+                throw "Installed version is still $($Package.InstalledVersion) after the upgrade; the package was not updated."
+            }
+
+            if ($Package.AvailableVersions -and $Package.AvailableVersions.Count -gt 0) {
+                $availableVersion = $Package.AvailableVersions[0]
+            }
+            else {
+                $availableVersion = '?'
+            }
+
+            $result = [pscustomobject]@{
+                Succeeded = $true
+                Line      = "  - $($Package.Name) [$($Package.Id)] ($($Package.InstalledVersion) -> $availableVersion)"
+            }
+        }
+        catch {
+            # Capture the failure so the remaining packages still run.
+            $result = [pscustomobject]@{
+                Succeeded = $false
+                Line      = "  - $($Package.Name) [$($Package.Id)] (error: $($_.Exception.Message))"
+            }
+        }
+        finally {
+            # Restart programs the upgrade closed, whether or not the upgrade succeeded.
+            Restore-RunningPackageProgram -Program $runningPrograms -InstallLocation $installLocation -WinGetLogPath $WinGetLogPath
+        }
+
+        return $result
+    }
+
+    # Load the pinned WinGet client release when the pin is active, otherwise the newest installed release.
+    function Import-WinGetClientModule {
+        $pinState = Get-WinGetClientPinState
+        $importParameters = @{
+            Name        = $WinGetClientConfig.ModuleName
+            ErrorAction = 'Stop'
+        }
+        if ($pinState.PinEnabled) {
+            $importParameters.RequiredVersion = $WinGetClientConfig.RequiredVersion
+        }
+
+        Import-Module @importParameters
+    }
+
+    # Upgrade the packages named in the request file at normal user privileges and publish one result per package.
+    function Invoke-UserScopeUpdateRequest {
+        $request = Get-Content -LiteralPath $UserScopeConfig.RequestPath -Raw -ErrorAction Stop |
+            ConvertFrom-Json -ErrorAction Stop
+        $results = [System.Collections.Generic.List[object]]::new()
+        $originalProgressPreference = $ProgressPreference
+
+        try {
+            $ProgressPreference = 'SilentlyContinue'
+            Import-WinGetClientModule
+            Assert-WinGetPackageManager -ErrorAction Stop | Out-Null
+
+            # Upgrade each requested package that still has an update available.
+            foreach ($packageId in @($request.PackageIds)) {
+                $package = @(Get-WinGetPackage -Id $packageId -MatchOption Equals -ErrorAction Stop) |
+                    Where-Object { $_.IsUpdateAvailable } |
+                    Select-Object -First 1
+
+                if (-not $package) {
+                    $results.Add([pscustomobject]@{
+                            Id        = $packageId
+                            Succeeded = $false
+                            Line      = "  - $packageId [$packageId] (error: No update was available when the unelevated task ran.)"
+                        })
+                    continue
+                }
+
+                $updateResult = Update-PackageWithRestart -Package $package -WinGetLogPath $request.LogPath
+                $results.Add([pscustomobject]@{
+                        Id        = $packageId
+                        Succeeded = $updateResult.Succeeded
+                        Line      = $updateResult.Line
+                    })
+            }
+        }
+        catch {
+            # Report every package that did not finish so the elevated pass can log it.
+            $failureMessage = $_.Exception.Message
+            $reportedIds = @($results | ForEach-Object { $_.Id })
+            foreach ($packageId in @($request.PackageIds | Where-Object { $_ -notin $reportedIds })) {
+                $results.Add([pscustomobject]@{
+                        Id        = $packageId
+                        Succeeded = $false
+                        Line      = "  - $packageId [$packageId] (error: $failureMessage)"
+                    })
+            }
+        }
+        finally {
+            $ProgressPreference = $originalProgressPreference
+        }
+
+        # Publish the results atomically so the elevated pass never reads a partial file.
+        $temporaryPath = "$($UserScopeConfig.ResultPath).tmp"
+        [pscustomobject]@{ Results = @($results) } |
+            ConvertTo-Json -Depth 4 |
+            Set-Content -LiteralPath $temporaryPath -Encoding UTF8 -ErrorAction Stop
+        Move-Item -LiteralPath $temporaryPath -Destination $UserScopeConfig.ResultPath -Force -ErrorAction Stop
+    }
+
+    # Hand user-scope portable packages to the unelevated task and return one result per package.
+    function Invoke-UserScopePackageUpdate {
+        param(
+            [Parameter(Mandatory)]
+            [psobject[]]$Package,
+
+            [Parameter(Mandatory)]
+            [string]$WinGetLogPath
+        )
+
+        $failureReason = $null
+        $packageIds = @($Package | ForEach-Object { $_.Id })
+
+        try {
+            # Create the on-demand unelevated task the first time it is needed.
+            $existingTask = Get-ScheduledTask -TaskPath $UserScopeConfig.TaskPath -TaskName $UserScopeConfig.TaskName -ErrorAction SilentlyContinue
+            if (-not $existingTask) {
+                . $RegistrationHelpers
+                Register-UserScopeTask -TaskPath $UserScopeConfig.TaskPath -ScriptPath $UserScopeConfig.ScriptPath
+            }
+
+            # Publish the request and clear any result left by an earlier run.
+            $requestDirectory = Split-Path -Path $UserScopeConfig.RequestPath -Parent
+            New-Item -Path $requestDirectory -ItemType Directory -Force -ErrorAction Stop | Out-Null
+            Remove-Item -LiteralPath $UserScopeConfig.ResultPath -Force -ErrorAction SilentlyContinue
+            [pscustomobject]@{
+                LogPath    = $WinGetLogPath
+                PackageIds = $packageIds
+            } |
+                ConvertTo-Json |
+                Set-Content -LiteralPath $UserScopeConfig.RequestPath -Encoding UTF8 -ErrorAction Stop
+
+            "Handing user-scope portable packages to the unelevated task: $($packageIds -join ', ')" |
+                Tee-Object -FilePath $WinGetLogPath -Append |
+                Out-Null
+            Start-ScheduledTask -TaskPath $UserScopeConfig.TaskPath -TaskName $UserScopeConfig.TaskName -ErrorAction Stop
+
+            # Wait for the worker to publish results, or for its task to end without doing so.
+            $startedAt = Get-Date
+            $deadline = $startedAt.AddMinutes($UserScopeConfig.TimeoutMinutes)
+            $sawRunning = $false
+            do {
+                Start-Sleep -Seconds 2
+                if (Test-Path -LiteralPath $UserScopeConfig.ResultPath -PathType Leaf) {
+                    break
+                }
+
+                $taskState = (Get-ScheduledTask -TaskPath $UserScopeConfig.TaskPath -TaskName $UserScopeConfig.TaskName -ErrorAction Stop).State
+                if ($taskState -eq 'Running') {
+                    $sawRunning = $true
+                }
+                elseif ($sawRunning -or ((Get-Date) - $startedAt).TotalSeconds -gt 30) {
+                    break
+                }
+            } while ((Get-Date) -lt $deadline)
+
+            if (-not (Test-Path -LiteralPath $UserScopeConfig.ResultPath -PathType Leaf)) {
+                throw 'The unelevated task ended without publishing results.'
+            }
+
+            $published = Get-Content -LiteralPath $UserScopeConfig.ResultPath -Raw -ErrorAction Stop |
+                ConvertFrom-Json -ErrorAction Stop
+
+            return @($published.Results)
+        }
+        catch {
+            $failureReason = $_.Exception.Message
+        }
+
+        # Report every package as failed when the hand-off itself broke.
+        return @($Package | ForEach-Object {
+                [pscustomobject]@{
+                    Id        = $_.Id
+                    Succeeded = $false
+                    Line      = "  - $($_.Name) [$($_.Id)] (error: User-scope upgrade through the unelevated task failed: $failureReason)"
+                }
+            })
     }
 
     function Invoke-WinGetUpdate {
@@ -1147,45 +1433,38 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
                     return $false
                 }
 
+                # An elevated process cannot change user-scope portable packages, so route them to the unelevated task.
+                $userScopePackages = @()
+                if (Test-ElevatedSession) {
+                    $userScopePackages = @($availableUpdates | Where-Object { Test-UserScopePortablePackage -Package $_ })
+                }
+                $userScopeIds = @($userScopePackages | ForEach-Object { $_.Id })
+
                 # Apply upgrades one package at a time to preserve per-package status logging.
+                $packageResults = [System.Collections.Generic.List[object]]::new()
                 foreach ($package in $availableUpdates) {
-                    # Remember which of this package's programs are running so they can be restarted after the upgrade.
-                    $installLocation = Get-PackageInstallLocation -Package $package
-                    $runningPrograms = @(Get-RunningPackageProgram -InstallLocation $installLocation)
+                    if ($package.Id -in $userScopeIds) {
+                        continue
+                    }
 
-                    try {
-                        $updateResult = $package | Update-WinGetPackage -Mode Silent -Confirm:$false -ErrorAction Stop
+                    $packageResults.Add((Update-PackageWithRestart -Package $package -WinGetLogPath $WinGetLogPath))
+                }
 
-                        # The module can return a failed status without throwing, so surface it as an error.
-                        if ($updateResult -and $updateResult.PSObject.Properties['Status'] -and "$($updateResult.Status)" -ne 'Ok') {
-                            throw "WinGet reported status '$($updateResult.Status)' (extended error code $($updateResult.ExtendedErrorCode))."
-                        }
+                # Collect the unelevated task's results after the elevated upgrades finish.
+                if ($userScopePackages.Count -gt 0) {
+                    foreach ($userScopeResult in @(Invoke-UserScopePackageUpdate -Package $userScopePackages -WinGetLogPath $WinGetLogPath)) {
+                        $packageResults.Add($userScopeResult)
+                    }
+                }
 
-                        # Confirm the installed version changed, since failed portable upgrades can leave it untouched.
-                        $installedAfter = @(Get-WinGetPackage -Id $package.Id -MatchOption Equals -ErrorAction Stop) |
-                            Select-Object -First 1
-                        if (-not $installedAfter -or "$($installedAfter.InstalledVersion)" -eq "$($package.InstalledVersion)") {
-                            throw "Installed version is still $($package.InstalledVersion) after the upgrade; the package was not updated."
-                        }
-
+                # Sort every package result into the updated or skipped groups for the summary.
+                foreach ($packageResult in $packageResults) {
+                    if ($packageResult.Succeeded) {
                         $successfulUpdates += 1
-
-                        if ($package.AvailableVersions -and $package.AvailableVersions.Count -gt 0) {
-                            $availableVersion = $package.AvailableVersions[0]
-                        }
-                        else {
-                            $availableVersion = '?'
-                        }
-
-                        $updatedPackageLines.Add("  - $($package.Name) [$($package.Id)] ($($package.InstalledVersion) -> $availableVersion)")
+                        $updatedPackageLines.Add($packageResult.Line)
                     }
-                    catch {
-                        # Continue processing remaining packages while capturing update failures.
-                        $skippedPackageLines.Add("  - $($package.Name) [$($package.Id)] (error: $($_.Exception.Message))")
-                    }
-                    finally {
-                        # Restart programs the upgrade closed, whether or not the upgrade succeeded.
-                        Restore-RunningPackageProgram -Program $runningPrograms -InstallLocation $installLocation -WinGetLogPath $WinGetLogPath
+                    else {
+                        $skippedPackageLines.Add($packageResult.Line)
                     }
                 }
 
@@ -1311,28 +1590,34 @@ $RegistrationHelpers = {
         }
     }
 
-    # Remove this task when present and report when it is already absent.
+    # Remove a task when present and report when it is already absent; defaults to the context's task name.
     function Unregister-MaintenanceTask {
         param(
             [Parameter(Mandatory)]
-            [pscustomobject]$Context
+            [pscustomobject]$Context,
+
+            [string]$Name
         )
+
+        if (-not $Name) {
+            $Name = $Context.TaskName
+        }
 
         $task = Get-ScheduledTask `
             -TaskPath $Context.TaskPath `
-            -TaskName $Context.TaskName `
+            -TaskName $Name `
             -ErrorAction SilentlyContinue
 
         if (-not $task) {
-            Write-Host "Task not found: $($Context.TaskPath)$($Context.TaskName)" -ForegroundColor Yellow
+            Write-Host "Task not found: $($Context.TaskPath)$Name" -ForegroundColor Yellow
             return
         }
 
         Unregister-ScheduledTask `
             -TaskPath $Context.TaskPath `
-            -TaskName $Context.TaskName `
+            -TaskName $Name `
             -Confirm:$false
-        Write-Host "Task unregistered: $($Context.TaskPath)$($Context.TaskName)" -ForegroundColor Yellow
+        Write-Host "Task unregistered: $($Context.TaskPath)$Name" -ForegroundColor Yellow
     }
 
     # Create the requested Task Scheduler folder when it does not exist.
@@ -1416,6 +1701,72 @@ $RegistrationHelpers = {
             -InputObject $taskDefinition `
             -Force |
             Out-Null
+    }
+
+    # Register the on-demand task that upgrades user-scope portable packages at normal user privileges.
+    function Register-UserScopeTask {
+        param(
+            [Parameter(Mandatory)]
+            [ValidateNotNullOrEmpty()]
+            [string]$TaskPath,
+
+            [Parameter(Mandatory)]
+            [ValidateNotNullOrEmpty()]
+            [string]$ScriptPath
+        )
+
+        $currentUser = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+        $pwshCommand = Get-Command -Name 'pwsh.exe' -CommandType Application -ErrorAction Stop |
+            Select-Object -First 1
+        $normalizedPath = ConvertTo-NormalizedTaskPath -Path $TaskPath
+
+        # Run limited so WinGet sees a normal user token, with no trigger because the elevated pass starts it.
+        $principal = New-ScheduledTaskPrincipal `
+            -UserId $currentUser `
+            -LogonType Interactive `
+            -RunLevel Limited
+        $settings = New-ScheduledTaskSettingsSet `
+            -Compatibility Win8 `
+            -AllowStartIfOnBatteries `
+            -DontStopIfGoingOnBatteries `
+            -MultipleInstances IgnoreNew `
+            -ExecutionTimeLimit (New-TimeSpan -Hours 1)
+
+        # Launch through a headless console host so no console window flashes.
+        $conhostPath = Join-Path -Path $env:SystemRoot -ChildPath 'System32\conhost.exe'
+        $arguments = '--headless "{0}" -NoProfile -File "{1}" -UserScopeUpdate' -f $pwshCommand.Source, $ScriptPath
+        $action = New-ScheduledTaskAction `
+            -Execute $conhostPath `
+            -Argument $arguments `
+            -WorkingDirectory (Split-Path -Path $ScriptPath -Parent)
+        $taskDefinition = New-ScheduledTask `
+            -Action $action `
+            -Principal $principal `
+            -Settings $settings
+
+        New-MaintenanceTaskFolder -Path $normalizedPath
+        Register-ScheduledTask `
+            -TaskPath $normalizedPath `
+            -TaskName $UserScopeConfig.TaskName `
+            -InputObject $taskDefinition `
+            -Force `
+            -ErrorAction Stop |
+            Out-Null
+    }
+
+    # Display the registered user-scope task identity and run level for review.
+    function Show-UserScopeTaskResult {
+        param(
+            [Parameter(Mandatory)]
+            [pscustomobject]$Context
+        )
+
+        $task = Get-ScheduledTask `
+            -TaskPath $Context.TaskPath `
+            -TaskName $UserScopeConfig.TaskName `
+            -ErrorAction Stop
+        Write-Host "Task registered: $($task.TaskName)" -ForegroundColor Green
+        Write-Host "Run level: $($task.Principal.RunLevel)" -ForegroundColor Gray
     }
 
     # Verify the registered task matches the expected action and profile settings.
