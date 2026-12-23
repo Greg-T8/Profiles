@@ -31,7 +31,9 @@
 
     Some apps, such as Bitwarden, show their window even when started with a
     "start hidden" flag. An entry with MinimizeWindowSeconds watches for that
-    app's window after launch and minimizes it once, without taking focus.
+    app's window after launch and minimizes it once, without taking focus. The
+    watch runs while later launches wait, and the log records the processes
+    that started in the 20 seconds before the window appeared.
 
 .CONTEXT
     Personal PowerShell profile - logon startup maintenance
@@ -40,8 +42,9 @@
     Greg Tate & coding agent
 
 .NOTES
-    Last Modified: 2026-12-21
+    Last Modified: 2026-12-22
     Revision History:
+        2026-12-22 - Watch for windows during launch waits and log the processes started around each window
         2026-12-21 - Add MinimizeWindowSeconds to minimize an app window after launch
         2026-12-21 - Initial version
 #>
@@ -470,6 +473,14 @@ $Helpers = {
             [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hWnd, uint command);
             [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int command);
             [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+            [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+
+            // Process id that owns the window in the foreground, or 0 when there is none.
+            public static uint ForegroundProcessId() {
+                uint owner = 0;
+                GetWindowThreadProcessId(GetForegroundWindow(), out owner);
+                return owner;
+            }
 
             // Visible, titled, unowned top-level windows that belong to any of the given processes.
             public static IntPtr[] FindWindows(uint[] processIds) {
@@ -488,32 +499,75 @@ $Helpers = {
 '@
     }
 
-    # Minimize each target's window once it appears, until that target's watch time runs out.
-    function Invoke-WindowMinimize([object[]]$Targets, [Diagnostics.Stopwatch]$Clock) {
-        if (-not $Targets.Count) { return }
+    # List processes that started within the last few seconds, for the log.
+    function Get-RecentProcess([double]$WithinSeconds) {
+        $cutoff = (Get-Date).AddSeconds(-$WithinSeconds)
 
-        Initialize-WindowApi
-        $pending = [Collections.Generic.List[object]]::new($Targets)
+        # Protected processes refuse to report a start time; skip them.
+        Get-Process -ErrorAction SilentlyContinue | ForEach-Object {
+            try { if ($_.StartTime -ge $cutoff) { [pscustomobject]@{ Name = $_.ProcessName; StartTime = $_.StartTime } } }
+            catch { }
+        }
+    }
 
-        # Poll once a second; a window is minimized a single time so a deliberate reopen is left alone.
-        while ($pending.Count) {
-            foreach ($target in @($pending)) {
-                $ids     = @(Get-Process -Name $target.ProcessName -ErrorAction SilentlyContinue | ForEach-Object { [uint32]$_.Id })
-                $windows = @([StartupOrchestrator.WindowApi]::FindWindows($ids) | Where-Object { -not [StartupOrchestrator.WindowApi]::IsIconic($_) })
+    # Summarize processes by name: how many started and when the first did, in seconds on the launch clock.
+    function Format-RecentProcess([object[]]$Process, [datetime]$ClockStart) {
+        $parts = $Process |
+            Sort-Object StartTime |
+            Group-Object Name |
+            ForEach-Object { '{0} x{1} @{2:N1}s' -f $_.Name, $_.Count, ($_.Group[0].StartTime - $ClockStart).TotalSeconds }
 
-                # Minimize any window that is showing normally, then stop watching this app.
-                if ($windows.Count) {
-                    $windows | ForEach-Object { [StartupOrchestrator.WindowApi]::Minimize($_) }
-                    Write-StartupLog ('Minimized {0} window (at {1:N1}s)' -f $target.Key, $Clock.Elapsed.TotalSeconds)
-                    [void]$pending.Remove($target)
-                }
-                elseif ($Clock.Elapsed.TotalSeconds -ge $target.Deadline) {
-                    Write-StartupLog "No window to minimize for $($target.Key) before its watch time ended."
-                    [void]$pending.Remove($target)
-                }
+        $parts -join '; '
+    }
+
+    # Name of the process that owns the foreground window, or 'none'.
+    function Get-ForegroundProcessName {
+        $id = [StartupOrchestrator.WindowApi]::ForegroundProcessId()
+        if (-not $id) { return 'none' }
+
+        $name = (Get-Process -Id $id -ErrorAction SilentlyContinue).ProcessName
+        if ($name) { $name } else { "pid $id" }
+    }
+
+    # Check each pending target once: minimize its window if it opened, or drop the target when its watch time is over.
+    function Step-WindowWatch([Collections.Generic.List[object]]$Pending, [Diagnostics.Stopwatch]$Clock) {
+        foreach ($target in @($Pending)) {
+            $ids     = @(Get-Process -Name $target.ProcessName -ErrorAction SilentlyContinue | ForEach-Object { [uint32]$_.Id })
+            $windows = @([StartupOrchestrator.WindowApi]::FindWindows($ids) | Where-Object { -not [StartupOrchestrator.WindowApi]::IsIconic($_) })
+
+            # Minimize any window that is showing normally, log what was starting around then, and stop watching this app.
+            if ($windows.Count) {
+                $foreground = Get-ForegroundProcessName
+                $windows | ForEach-Object { [StartupOrchestrator.WindowApi]::Minimize($_) }
+
+                $seen = $Clock.Elapsed.TotalSeconds
+                Write-StartupLog ('Minimized {0} window (at {1:N1}s, {2:N1}s after launch)' -f $target.Key, $seen, ($seen - $target.LaunchedAt))
+
+                $recent = Format-RecentProcess @(Get-RecentProcess 20) ((Get-Date) - $Clock.Elapsed)
+                Write-StartupLog ('  Window context: foreground was {0}; started in the last 20s: {1}' -f $foreground, $recent)
+                [void]$Pending.Remove($target)
             }
+            elseif ($Clock.Elapsed.TotalSeconds -ge $target.Deadline) {
+                Write-StartupLog "No window to minimize for $($target.Key) before its watch time ended."
+                [void]$Pending.Remove($target)
+            }
+        }
+    }
 
-            if ($pending.Count) { Start-Sleep -Seconds 1 }
+    # Wait until a launch is due, checking the watch list every quarter second so windows are caught as they open.
+    function Wait-UntilDue([double]$DueSeconds, [Diagnostics.Stopwatch]$Clock, [Collections.Generic.List[object]]$Pending) {
+        while (($remaining = $DueSeconds - $Clock.Elapsed.TotalSeconds) -gt 0) {
+            if ($Pending.Count) { Step-WindowWatch $Pending $Clock }
+            Start-Sleep -Milliseconds ([int][math]::Min(250, [math]::Ceiling($remaining * 1000)))
+        }
+    }
+
+    # Keep watching after the last launch until every target's window is minimized or its watch time runs out.
+    function Invoke-WindowMinimize([Collections.Generic.List[object]]$Pending, [Diagnostics.Stopwatch]$Clock) {
+        # Poll every quarter second; a window is minimized a single time so a deliberate reopen is left alone.
+        while ($Pending.Count) {
+            Step-WindowWatch $Pending $Clock
+            if ($Pending.Count) { Start-Sleep -Milliseconds 250 }
         }
     }
 
@@ -637,8 +691,7 @@ $xml.LoadXml([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__DATA
         # Start each entry at its due time; one failure never blocks the rest.
         $watchList = [Collections.Generic.List[object]]::new()
         foreach ($item in $plan) {
-            $wait = $item.DueSeconds - $clock.Elapsed.TotalSeconds
-            if ($wait -gt 0) { Start-Sleep -Milliseconds ([int][math]::Ceiling($wait * 1000)) }
+            Wait-UntilDue $item.DueSeconds $clock $watchList
 
             try {
                 Start-StartupEntry $item.Entry
@@ -652,7 +705,10 @@ $xml.LoadXml([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__DATA
             $processName = Get-LaunchProcessName $item.Entry
             if (-not $processName) { Write-StartupLog "MinimizeWindowSeconds needs a Run-key entry: $($item.Key)"; continue }
 
-            $watchList.Add([pscustomobject]@{ Key = $item.Key; ProcessName = $processName; Deadline = $clock.Elapsed.TotalSeconds + $item.MinimizeSeconds })
+            # Watching starts now, during the waits for later launches, so the window is caught when it opens.
+            Initialize-WindowApi
+            $launchedAt = $clock.Elapsed.TotalSeconds
+            $watchList.Add([pscustomobject]@{ Key = $item.Key; ProcessName = $processName; LaunchedAt = $launchedAt; Deadline = $launchedAt + $item.MinimizeSeconds })
         }
 
         # Scan everything last, so the slower task scan never delays a launch.
@@ -670,8 +726,8 @@ $xml.LoadXml([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__DATA
 
         Save-OrchestratorState $state
 
-        # Minimize last: it can wait for a slow app to open its window without delaying any launch or the saved state.
-        Invoke-WindowMinimize @($watchList) $clock
+        # Finish watching last: it can wait for a slow app to open its window without delaying the saved state.
+        Invoke-WindowMinimize $watchList $clock
     }
 
     # Add every unassigned entry to the JSON as Leave so only the tier needs editing.

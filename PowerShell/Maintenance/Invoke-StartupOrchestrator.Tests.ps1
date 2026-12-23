@@ -174,6 +174,21 @@ Describe 'Get-LaunchPlan' {
     }
 }
 
+Describe 'Format-RecentProcess' {
+    It 'groups processes by name in start order, with seconds on the launch clock' {
+        $start = [datetime]'2026-12-22T09:00:00'
+        $processes = @(
+            [pscustomobject]@{ Name = 'chrome'; StartTime = $start.AddSeconds(30.4) }
+            [pscustomobject]@{ Name = 'Bitwarden'; StartTime = $start.AddSeconds(30.0) }
+            [pscustomobject]@{ Name = 'chrome'; StartTime = $start.AddSeconds(30.9) }
+        )
+        Format-RecentProcess $processes $start | Should -Be 'Bitwarden x1 @30.0s; chrome x2 @30.4s'
+    }
+    It 'returns an empty string when nothing started' {
+        Format-RecentProcess @() ([datetime]::Now) | Should -Be ''
+    }
+}
+
 Describe 'Compare-StartupEntry' {
     It 'finds new entries and entries that disappeared' {
         $config = New-TestConfig @(

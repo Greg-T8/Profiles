@@ -81,6 +81,7 @@
     Revision History:
         2026-12-22 - Upgrade user-scope portable packages through an unelevated on-demand task (WinGet 1.30 rejects them when elevated).
         2026-12-22 - Wait up to 30 seconds for the installed version to change, because some installers finish after WinGet returns.
+        2026-12-23 - Wait for the old program instance to exit before deciding to restart it; installers such as Squirrel return before they close it.
         2026-12-22 - Restart programs that were running before their package upgrade, launched unelevated.
         2026-12-21 - Move the shared log folder from Roaming to Local AppData.
         2026-12-21 - Count a package as updated only when WinGet reports success and the installed version changes.
@@ -979,6 +980,16 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
                 })
     }
 
+    # Identify one process instance by id and start time so a reused process id is never mistaken for the old process.
+    function ConvertTo-ProcessKey {
+        param(
+            [Parameter(Mandatory)]
+            [object]$Process
+        )
+
+        return '{0}|{1}' -f $Process.ProcessId, $Process.CreationDate.ToFileTimeUtc()
+    }
+
     # List the top-level programs a package currently has running, with a path that still works after an upgrade.
     function Get-RunningPackageProgram {
         param(
@@ -1005,6 +1016,7 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
                 [pscustomobject]@{
                     Name       = $process.Name
                     LaunchPath = $launchPath
+                    ProcessKey = ConvertTo-ProcessKey -Process $process
                 }
             }
 
@@ -1066,26 +1078,48 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
             [string]$InstallLocation,
 
             [Parameter(Mandatory)]
-            [string]$WinGetLogPath
+            [string]$WinGetLogPath,
+
+            [int]$CloseTimeoutSeconds = 60,
+
+            [int]$RestartTimeoutSeconds = 2
         )
 
         foreach ($item in @($Program)) {
             try {
-                # Allow a few seconds for an installer that restarts its own app before launching a second copy.
-                $deadline = (Get-Date).AddSeconds(5)
+                # Some installers return before the install finishes and close the old program afterward, so wait for the old instance to exit.
+                $closeDeadline = (Get-Date).AddSeconds($CloseTimeoutSeconds)
                 do {
-                    $isRunning = @(Get-ProcessInInstallLocation -InstallLocation $InstallLocation |
-                            Where-Object { $_.Name -eq $item.Name }).Count -gt 0
-                    if ($isRunning) {
+                    $oldIsRunning = @(Get-ProcessInInstallLocation -InstallLocation $InstallLocation |
+                            Where-Object { (ConvertTo-ProcessKey -Process $_) -eq $item.ProcessKey }).Count -gt 0
+                    if (-not $oldIsRunning) {
                         break
                     }
 
                     Start-Sleep -Seconds 1
-                } while ((Get-Date) -lt $deadline)
+                } while ((Get-Date) -lt $closeDeadline)
 
-                # Skip the launch when the program is already back, or when its launcher no longer exists.
-                if ($isRunning) {
-                    "Restart not needed: $($item.Name) is already running." | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
+                # Leave a program alone when the upgrade never closed it, since it is still running.
+                if ($oldIsRunning) {
+                    "Restart skipped: $($item.Name) was still running the old version $CloseTimeoutSeconds seconds after the upgrade." | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
+                    continue
+                }
+
+                # Allow a few seconds for an installer that restarts its own app before launching a second copy.
+                $restartDeadline = (Get-Date).AddSeconds($RestartTimeoutSeconds)
+                do {
+                    $newIsRunning = @(Get-ProcessInInstallLocation -InstallLocation $InstallLocation |
+                            Where-Object { $_.Name -eq $item.Name -and (ConvertTo-ProcessKey -Process $_) -ne $item.ProcessKey }).Count -gt 0
+                    if ($newIsRunning) {
+                        break
+                    }
+
+                    Start-Sleep -Seconds 1
+                } while ((Get-Date) -lt $restartDeadline)
+
+                # Skip the launch when a new instance is already up, or when its launcher no longer exists.
+                if ($newIsRunning) {
+                    "Restart not needed: $($item.Name) was restarted by its installer." | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
                     continue
                 }
 

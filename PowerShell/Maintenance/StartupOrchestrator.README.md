@@ -41,7 +41,7 @@ Each logon, before launching, the script re-sets the disabled flag on managed en
 
 - `Tiers`: `Tier` number, `Name`, `DelaySeconds` after the task starts.
 - `Entries`: `Key`, `Tier`, optional `OffsetSeconds` (added to the tier delay), optional `MinimizeWindowSeconds`, optional `Note`.
-- `MinimizeWindowSeconds`: after launching the entry, watch this long for the app's window and minimize it once, without taking focus. For apps that show a window despite a "start hidden" flag, such as Bitwarden. Run-key entries only; the log records the result.
+- `MinimizeWindowSeconds`: after launching the entry, watch this long for the app's window and minimize it once, without taking focus. For apps that show a window despite a "start hidden" flag, such as Bitwarden. Run-key entries only. The watch runs while later launches wait, so the window is caught within a quarter second. The log records when the window opened, which window was in the foreground, and which processes started in the 20 seconds before it (name, count, first start in seconds on the launch clock).
 - `Tier` is a tier number, `"Off"` (disabled, never launched), or `"Leave"` (unmanaged; Windows or the vendor keeps launching it).
 - `NotifyOnNewEntries`: toast when an entry appears that is not in the file.
 
