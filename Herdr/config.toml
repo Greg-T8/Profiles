@@ -54,8 +54,14 @@ rows = [
 	[{ token = "branch", fg = "#7DB8FF" }, "git_status"]
 ]
 
+# Sound and pop-ups are off so agent state changes stay quiet. The sidebar status
+# indicators still show when an agent is ready. To restore them, set
+# [ui.sound] enabled = true and [ui.toast] delivery = "herdr".
+[ui.sound]
+enabled = false
+
 [ui.toast]
-delivery = "herdr"
+delivery = "off"
 delay_seconds = 2
 
 [ui.toast.herdr]

@@ -1,6 +1,6 @@
 # Backup space trim
 
-Automates **Backup and Restore (Windows 7) > Manage space > View backups > Delete**. Each run deletes the oldest backup sets on the backup drive until it is at least `MinimumFreePercent` free (currently 60%).
+Automates **Backup and Restore (Windows 7) > Manage space > View backups > Delete**. Each run deletes the oldest backup sets on the backup drive until it is at least `MinimumFreePercent` free (currently 40%).
 
 ## Use
 
