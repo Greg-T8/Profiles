@@ -133,6 +133,60 @@
                 "hidden": false,
                 "name": "AgentDev",
                 "source": "Microsoft.WSL"
+            },
+            {
+                "guid": "{574e775e-4f2a-5b96-ac1e-a2962a402336}",
+                "hidden": false,
+                "name": "PowerShell",
+                "source": "Windows.Terminal.PowershellCore"
+            },
+            {
+                "guid": "{b453ae62-4e3d-5e58-b989-0a998ec441b8}",
+                "hidden": false,
+                "name": "Azure Cloud Shell",
+                "source": "Windows.Terminal.Azure"
+            },
+            {
+                "guid": "{1312deec-36f4-59ea-a177-17f1b79a27da}",
+                "hidden": false,
+                "name": "Assembly",
+                "source": "Microsoft.WSL"
+            },
+            {
+                "guid": "{356ebfea-2b0c-5a0c-83df-e88de11b2eff}",
+                "hidden": false,
+                "name": "MySQL",
+                "source": "Microsoft.WSL"
+            },
+            {
+                "guid": "{5acc53ac-17c3-55bf-95f3-67c6559afdeb}",
+                "hidden": false,
+                "name": "CCode",
+                "source": "Microsoft.WSL"
+            },
+            {
+                "guid": "{6f1f3fdf-469e-50eb-99ca-597f5e9d5d19}",
+                "hidden": false,
+                "name": "Ubuntu",
+                "source": "Microsoft.WSL"
+            },
+            {
+                "guid": "{72a6b6c2-393f-5599-868e-4bd506127b45}",
+                "hidden": false,
+                "name": "AgentDev",
+                "source": "Microsoft.WSL"
+            },
+            {
+                "guid": "{9d469a7d-c5db-5d88-8904-02e33870c621}",
+                "hidden": false,
+                "name": "Kubernetes",
+                "source": "Microsoft.WSL"
+            },
+            {
+                "guid": "{be285645-49a3-50ee-ab22-89a242947a22}",
+                "hidden": false,
+                "name": "Kali",
+                "source": "Microsoft.WSL"
             }
         ]
     },

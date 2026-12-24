@@ -6,7 +6,7 @@
     "copyFormatting": "rtf",
     "copyOnSelect": true,
     "defaultProfile": "{81f16587-1b55-49b8-8ced-9042f7c60d19}",
-    "disabledProfileSources":
+    "disabledProfileSources": 
     [
         "Windows.Terminal.PowerShellCore"
     ],
@@ -14,7 +14,7 @@
     "focusFollowMouse": true,
     "initialCols": 180,
     "initialRows": 50,
-    "keybindings":
+    "keybindings": 
     [
         {
             "id": "unbound",
@@ -33,7 +33,7 @@
             "keys": "ctrl+v"
         }
     ],
-    "newTabMenu":
+    "newTabMenu": 
     [
         {
             "icon": null,
@@ -47,14 +47,14 @@
             "type": "remainingProfiles"
         }
     ],
-    "profiles":
+    "profiles": 
     {
-        "defaults":
+        "defaults": 
         {
             "adjustIndistinguishableColors": "always",
             "colorScheme": "CGA",
             "experimental.repositionCursorWithMouse": false,
-            "font":
+            "font": 
             {
                 "face": "CaskaydiaMono Nerd Font Mono",
                 "size": 15
@@ -64,7 +64,7 @@
             "snapOnInput": true,
             "useAcrylic": true
         },
-        "list":
+        "list": 
         [
             {
                 "colorScheme": "CGA",
@@ -132,6 +132,48 @@
                 "guid": "{e2d962bd-11b9-5ccb-a0b7-a913da464fd6}",
                 "hidden": false,
                 "name": "AgentDev",
+                "source": "Microsoft.WSL"
+            },
+            {
+                "guid": "{1312deec-36f4-59ea-a177-17f1b79a27da}",
+                "hidden": false,
+                "name": "Assembly",
+                "source": "Microsoft.WSL"
+            },
+            {
+                "guid": "{356ebfea-2b0c-5a0c-83df-e88de11b2eff}",
+                "hidden": false,
+                "name": "MySQL",
+                "source": "Microsoft.WSL"
+            },
+            {
+                "guid": "{5acc53ac-17c3-55bf-95f3-67c6559afdeb}",
+                "hidden": false,
+                "name": "CCode",
+                "source": "Microsoft.WSL"
+            },
+            {
+                "guid": "{6f1f3fdf-469e-50eb-99ca-597f5e9d5d19}",
+                "hidden": false,
+                "name": "Ubuntu",
+                "source": "Microsoft.WSL"
+            },
+            {
+                "guid": "{72a6b6c2-393f-5599-868e-4bd506127b45}",
+                "hidden": false,
+                "name": "AgentDev",
+                "source": "Microsoft.WSL"
+            },
+            {
+                "guid": "{9d469a7d-c5db-5d88-8904-02e33870c621}",
+                "hidden": false,
+                "name": "Kubernetes",
+                "source": "Microsoft.WSL"
+            },
+            {
+                "guid": "{be285645-49a3-50ee-ab22-89a242947a22}",
+                "hidden": false,
+                "name": "Kali",
                 "source": "Microsoft.WSL"
             }
         ]
