@@ -25,6 +25,7 @@
     Program: Backup-RebuildData.ps1
     Last Modified: 2026-12-24
     Revision History:
+        2026-12-24 - Add PowerShell scripts and the Windows PowerShell folder
         2026-12-24 - Add Azure and Microsoft Graph profile settings
         2026-12-24 - Add app settings, registry settings, and personal folders
         2026-12-24 - Initial version
@@ -57,6 +58,7 @@ $ProfileFolders = @(
     'Desktop', 'Documents', 'Downloads', 'Music', 'Pictures', 'Videos', 'Saved Games'
     'OneNote Backups', 'Snagit Captures'
     '.agents', '.aws', '.claude', '.codex', '.config', '.copilot', '.kube'
+    '.posh\PowerShell\Scripts', '.posh\WindowsPowerShell'
     'AppData\Local\Devolutions'
     'AppData\Local\herdr'
     'AppData\Local\Microsoft\PowerShell\secretmanagement'
@@ -95,8 +97,10 @@ $SettingFiles = @(
     (Join-Path $env:USERPROFILE '.claude.json')
     (Join-Path $env:USERPROFILE '.npmrc')
     (Join-Path $env:USERPROFILE '.wslconfig')
+    (Join-Path $env:USERPROFILE '.posh\PowerShell\powershell.config.json')
     (Join-Path $env:LOCALAPPDATA 'Microsoft\Office\*.officeUI')
     (Join-Path $env:ProgramFiles 'HWiNFO64\HWiNFO64.INI')
+    (Join-Path $env:ProgramFiles 'HWiNFO64\HWiNFO64_KEY.txt')
 
     # Azure and Graph profiles, without sign-in files that only work on this installation
     (Join-Path $env:USERPROFILE '.azure\config')

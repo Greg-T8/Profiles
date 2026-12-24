@@ -21,6 +21,7 @@
     Program: Restore-RebuildSetting.ps1
     Last Modified: 2026-12-24
     Revision History:
+        2026-12-24 - Leave out a taskbar value that Windows protects
         2026-12-24 - Initial version
 #>
 
@@ -52,6 +53,9 @@ $RegistryFiles = @(
     '7-Zip', 'Brother', 'Devolutions', 'HWiNFO64', 'Omnissa', 'PFU', 'Razer', 'Sysinternals', 'TechSmith'
     'Microsoft-Windows-CurrentVersion-Explorer-Advanced'
 )
+
+# Taskbar value that Windows blocks scripts from setting, which fails the import
+$ProtectedValue = '"TaskbarDa"='
 
 # Records completed app folders, so a rerun does not replace newer settings
 $MarkerPath = Join-Path $ProfilePath 'AppData\Local\GregTate\rebuild-restored.txt'
@@ -106,7 +110,10 @@ $Helpers = {
 
     function Get-FileDefinition {
         # Return single files that belong in the user profile, except those OneDrive syncs
-        $root = Join-Path $BackupPath 'Files' ($env:USERPROFILE -replace '^[A-Za-z]:\\', '')
+
+        # The backup holds one user folder, whose name may differ from the new one
+        $root = (Get-ChildItem -LiteralPath (Join-Path $BackupPath 'Files\Users') -Directory | Select-Object -First 1).FullName
+        if (-not $root) { return }
 
         Get-ChildItem -LiteralPath $root -Recurse -File -Force -ErrorAction Ignore |
             ForEach-Object { [pscustomobject]@{ Name = [IO.Path]::GetRelativePath($root, $_.FullName); Source = $_.FullName } } |
@@ -210,8 +217,18 @@ $Helpers = {
             return New-Result -Status 'Preview only' -Item $item
         }
 
-        $output = reg.exe import $File 2>&1
-        New-Result -Status ($LASTEXITCODE -eq 0 ? 'Restored' : "Failed: $output") -Item $item
+        # Import a temporary copy that leaves out the protected value
+        $copy = New-TemporaryFile
+        try {
+            Get-Content -LiteralPath $File |
+                Where-Object { -not $_.StartsWith($ProtectedValue) } |
+                Set-Content -LiteralPath $copy -Encoding unicode
+            $output = reg.exe import $copy 2>&1
+            New-Result -Status ($LASTEXITCODE -eq 0 ? 'Restored' : "Failed: $output") -Item $item
+        }
+        finally {
+            Remove-Item -LiteralPath $copy
+        }
     }
     #endregion
 }

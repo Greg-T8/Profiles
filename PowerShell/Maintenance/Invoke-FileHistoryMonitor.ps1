@@ -166,7 +166,7 @@ $Helpers = {
     # Read the editable monitor settings.
     function Get-FileHistoryMonitorConfig {
         if (-not (Test-Path -LiteralPath $ConfigPath)) { throw "Missing config: $ConfigPath" }
-        Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json
+        [Environment]::ExpandEnvironmentVariables((Get-Content -LiteralPath $ConfigPath -Raw)) | ConvertFrom-Json
     }
 
     # Parse File History settings from a Config1.xml path.

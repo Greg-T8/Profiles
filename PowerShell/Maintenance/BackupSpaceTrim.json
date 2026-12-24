@@ -1,7 +1,7 @@
 {
   "TargetDrive": "L:",
   "ExpectedVolumeLabel": "Image Backup",
-  "BackupRoot": "L:\\GT-100821",
+  "BackupRoot": "L:\\%COMPUTERNAME%",
   "MinimumFreePercent": 40,
   "MinimumSetsToKeep": 1,
   "ReminderHours": 24,

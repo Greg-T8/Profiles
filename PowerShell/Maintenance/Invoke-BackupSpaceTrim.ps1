@@ -119,7 +119,7 @@ $Helpers = {
     # Read the editable trim settings.
     function Get-BackupSpaceTrimConfig {
         if (-not (Test-Path -LiteralPath $ConfigPath)) { throw "Missing config: $ConfigPath" }
-        Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json
+        [Environment]::ExpandEnvironmentVariables((Get-Content -LiteralPath $ConfigPath -Raw)) | ConvertFrom-Json
     }
 
     # Return the backup volume after checking its label and backup root, or throw.

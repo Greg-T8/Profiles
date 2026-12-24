@@ -20,6 +20,8 @@
     Program: Restore-RebuildTool.ps1
     Last Modified: 2026-12-24
     Revision History:
+        2026-12-24 - Set the npm folder, and replace the Rewrap extension
+        2026-12-24 - Fix npm on a new installation, and allow the puppeteer setup step
         2026-12-24 - Add Azure CLI extensions for each profile
         2026-12-24 - Initial version
 #>
@@ -31,6 +33,12 @@ param(
     [ValidateSet('Extension', 'Npm', 'Module', 'AzureCli', 'Path')]
     [string[]]$Type = @('Extension', 'Npm', 'Module', 'AzureCli', 'Path')
 )
+
+# Extensions that no longer install, with their maintained successors
+$ReplacedExtensions = @{ 'stkb.rewrap' = 'dnut.rewrap-revived' }
+
+# Global npm packages go here, never to Program Files
+$NpmFolder = Join-Path $env:APPDATA 'npm'
 
 $Main = {
     . $Helpers
@@ -90,7 +98,9 @@ $Helpers = {
         # Install missing VS Code extensions
         $installed = @(code --list-extensions)
 
-        foreach ($id in Get-InventoryList -Name 'vscode-extensions') {
+        foreach ($listed in Get-InventoryList -Name 'vscode-extensions') {
+            $id = $ReplacedExtensions[$listed] ?? $listed
+
             Install-Item -Kind 'Extension' -Name $id -Present ($id -in $installed) -Action {
                 code --install-extension $id
                 Confirm-ExitCode
@@ -98,13 +108,27 @@ $Helpers = {
         }
     }
 
+    function Set-NpmFolder {
+        # Install global packages in the user profile, whatever Node.js chose
+        if ((npm prefix --global) -ne $NpmFolder) {
+            npm config set prefix $NpmFolder --location=user
+            Confirm-ExitCode
+        }
+
+        # A new installation lacks this folder, which npm needs to list packages
+        New-Item -ItemType Directory -Path $NpmFolder -Force | Out-Null
+    }
+
     function Restore-NpmPackage {
         # Install missing global npm packages, except npm itself
+        if (-not $WhatIfPreference) { Set-NpmFolder }
+
         $installed = (npm ls --global --depth=0 --json | ConvertFrom-Json).dependencies.PSObject.Properties.Name
 
         foreach ($package in Get-InventoryList -Name 'npm-packages' | Where-Object Name -NE 'npm') {
             Install-Item -Kind 'Npm' -Name $package.Name -Present ($package.Name -in $installed) -Action {
-                npm install --global $package.Name
+                # Puppeteer's setup step downloads the browser that some tools need
+                npm install --global --allow-scripts=puppeteer $package.Name
                 Confirm-ExitCode
             }
         }
@@ -116,7 +140,7 @@ $Helpers = {
 
         foreach ($module in Get-InventoryList -Name 'powershell-modules') {
             Install-Item -Kind 'Module' -Name $module.Name -Present ($module.Name -in $installed) -Action {
-                Install-PSResource -Name $module.Name -Repository PSGallery -Scope CurrentUser -TrustRepository -AcceptLicense -ErrorAction Stop
+                Install-PSResource -Name $module.Name -Repository PSGallery -Scope CurrentUser -TrustRepository -AcceptLicense -WarningAction Ignore -ErrorAction Stop
             }
         }
     }

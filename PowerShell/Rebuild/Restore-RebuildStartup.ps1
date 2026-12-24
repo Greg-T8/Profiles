@@ -21,6 +21,7 @@
     Program: Restore-RebuildStartup.ps1
     Last Modified: 2026-12-24
     Revision History:
+        2026-12-24 - Register the event alert fully, and leave ZoomIt to PowerToys
         2026-12-24 - Initial version
 #>
 
@@ -35,12 +36,11 @@ param(
 $RunEntries = @(
     @{ Name = 'TrafficMonitor'; Program = (Join-Path $env:USERPROFILE 'OneDrive\Tools\TrafficMonitor\TrafficMonitor.exe') }
     @{ Name = 'HWiNFOAlertRelay'; Program = (Join-Path $env:USERPROFILE 'LocalCode\Projects\HWiNFO\bin\HWiNFOAlertLauncher.exe'); Arguments = '--relay' }
-    @{ Name = 'ZoomIt'; Program = (Join-Path $env:USERPROFILE 'OneDrive\Tools\Path\ZoomIt.exe') }
 )
 
 # Startup shortcuts that were customized by hand
 $Shortcuts = @(
-    @{ Name = 'Chrome.lnk'; Program = (Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe'); Arguments = '--no-startup-window --profile-directory="Default"' }
+    @{ Name = 'Chrome.lnk'; Program = (Join-Path $env:LOCALAPPDATA 'Google\Chrome\Application\chrome.exe'); Arguments = '--no-startup-window --profile-directory="Default"' }
     @{ Name = 'Wispr Flow.lnk'; Program = (Join-Path $env:LOCALAPPDATA 'WisprFlow\Wispr Flow.exe'); Arguments = '' }
     @{ Name = 'Send to OneNote.lnk'; Program = (Join-Path $env:ProgramFiles 'Microsoft Office\root\Office16\ONENOTEM.EXE'); Arguments = '/tsr' }
 )
@@ -48,6 +48,11 @@ $Shortcuts = @(
 # Tasks that would raise false alerts before File History is configured
 $BackupTaskPattern     = 'File History|Backup Space'
 $FileHistoryConfigPath = Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\FileHistory\Configuration\Config1.xml'
+
+# Tasks whose own script also sets up what they need, such as an event source
+$SelfRegisteredTasks = @{
+    'CriticalEventAlert' = Join-Path $PSScriptRoot '..\Maintenance\Monitor-CriticalEventAlert.ps1'
+}
 
 $RunKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 
@@ -168,6 +173,13 @@ $Helpers = {
 
             if (Get-ScheduledTask -TaskName $name -TaskPath $folder -ErrorAction Ignore) {
                 $status = 'Already present'
+            }
+            elseif ($SelfRegisteredTasks[$name]) {
+                $status = 'Preview only'
+                if ($PSCmdlet.ShouldProcess($name, 'Run its own registration')) {
+                    & $SelfRegisteredTasks[$name] -Register -ErrorAction Stop | Out-Host
+                    $status = 'Created'
+                }
             }
             elseif ($blocker) {
                 $status = $blocker
