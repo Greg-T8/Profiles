@@ -140,8 +140,10 @@ $Helpers = {
         # Create one profile folder and add it to the list
         param([string]$Root, $State, $Item)
 
-        # Use the next number that neither the list nor the disk uses
-        $number = 1
+        # Keep the original folder, because taskbar shortcuts open profiles by folder
+        $number = $Item.Folder -match '^Profile (\d+)$' ? [int]$Matches[1] : 1
+
+        # Otherwise use the next number that neither the list nor the disk uses
         while ($State.profile.info_cache.Contains("Profile $number") -or (Test-Path -LiteralPath (Join-Path $Root "Profile $number"))) {
             $number++
         }

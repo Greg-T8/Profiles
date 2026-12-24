@@ -20,6 +20,7 @@
     Program: Export-RebuildInventory.ps1
     Last Modified: 2026-12-24
     Revision History:
+        2026-12-24 - Add taskbar pins and browser profile folders
         2026-12-24 - Add Azure CLI extensions for each profile
         2026-12-24 - Add browser profile names, accounts, and colors
         2026-12-24 - Initial version
@@ -60,6 +61,7 @@ $Main = {
     Save-List -Name 'printers' -Item (Get-Printer | Select-Object Name, DriverName, PortName)
     Save-List -Name 'certificates' -Item (Get-KeyCertificate)
     Save-BrowserProfile
+    Save-TaskbarPin
     Save-ScheduledTask
 }
 
@@ -121,6 +123,7 @@ $Helpers = {
                 [pscustomobject]@{
                     Browser   = $Browser
                     Name      = $_.Value.name
+                    Folder    = $_.Key
                     Account   = $_.Value.user_name
                     Color     = Get-ProfileColor -Path (Join-Path $root $_.Key 'Preferences')
                     LastUsed  = $lastUsed.ToString('yyyy-MM-dd')
@@ -143,6 +146,69 @@ $Helpers = {
 
         # Colors are signed integers with transparency in the top byte
         if ($null -ne $color) { '#{0:X6}' -f ([long]$color -band 0xFFFFFF) }
+    }
+    #endregion
+
+    #region TASKBAR
+    # Save the pinned apps in order, with their shortcuts.
+
+    function Save-TaskbarPin {
+        # Copy pinned shortcuts, write their order, and return their count
+        $folder = Join-Path $OutputPath 'Taskbar'
+        New-Item -ItemType Directory -Path $folder -Force | Out-Null
+        Get-ChildItem -LiteralPath $folder -File | Remove-Item
+
+        $shell = New-Object -ComObject WScript.Shell
+        $pins  = @(foreach ($pin in Get-TaskbarPin) {
+                if (-not $pin.File) {
+                    [pscustomobject]@{ Name = $pin.AppId; AppId = $pin.AppId; Link = $null; Target = $null; Arguments = $null; Icon = $null }
+                    continue
+                }
+
+                # Keep the profile picture icon, which Edge stores beside each profile
+                $link = $shell.CreateShortcut($pin.File.FullName)
+                $icon = $link.IconLocation -replace ',-?\d+$'
+                if ($icon -like '*\Edge Profile.ico' -and (Test-Path -LiteralPath $icon)) {
+                    Copy-Item -LiteralPath $icon -Destination (Join-Path $folder "$($pin.File.BaseName).ico")
+                }
+                Copy-Item -LiteralPath $pin.File.FullName -Destination $folder
+
+                $item = (New-Object -ComObject Shell.Application).NameSpace($pin.File.DirectoryName).ParseName($pin.File.Name)
+                [pscustomobject]@{
+                    Name      = $pin.File.BaseName
+                    AppId     = $item.ExtendedProperty('System.AppUserModel.ID')
+                    Link      = $pin.File.Name
+                    Target    = $link.TargetPath.Replace($env:USERPROFILE, '%USERPROFILE%')
+                    Arguments = $link.Arguments.Replace($env:USERPROFILE, '%USERPROFILE%')
+                    Icon      = $link.IconLocation.Replace($env:USERPROFILE, '%USERPROFILE%')
+                }
+            })
+
+        $path = Join-Path $folder 'taskbar.json'
+        ConvertTo-Json -InputObject $pins | Set-Content -LiteralPath $path
+        [pscustomobject]@{ Item = 'taskbar'; Count = $pins.Count; Path = $path }
+    }
+
+    function Get-TaskbarPin {
+        # Return pinned shortcuts and Store apps in taskbar order
+        $data = (Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Taskband').Favorites
+        $root = Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned'
+
+        # Names are stored as two-byte text that can start on an odd or even byte
+        $found = foreach ($offset in 0, 1) {
+            $text = [Text.Encoding]::Unicode.GetString($data, $offset, ($data.Length - $offset) -band -2)
+
+            foreach ($file in Get-ChildItem -LiteralPath $root -Filter '*.lnk' -File -Recurse -Force) {
+                $index = $text.IndexOf($file.Name, [StringComparison]::Ordinal)
+                if ($index -ge 0) { [pscustomobject]@{ Position = 2 * $index + $offset; Key = $file.FullName; File = $file; AppId = $null } }
+            }
+            foreach ($match in [regex]::Matches($text, '[A-Za-z0-9.\-]+_[a-z0-9]{13}![A-Za-z0-9.]+')) {
+                [pscustomobject]@{ Position = 2 * $match.Index + $offset; Key = $match.Value; File = $null; AppId = $match.Value }
+            }
+        }
+
+        # Store apps are recorded more than once, so keep the first of each
+        $found | Sort-Object Position | Group-Object Key | ForEach-Object { $_.Group[0] } | Sort-Object Position
     }
     #endregion
 
