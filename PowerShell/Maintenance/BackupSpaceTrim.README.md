@@ -19,12 +19,13 @@ Task: `\Custom Tasks\Trim Windows Backup Space`. Runs daily at 5:00 AM as the cu
 
 - The unit of deletion is a whole `Backup Set YYYY-MM-DD HHMMSS` folder under `BackupRoot`, oldest first. Each set is one full backup plus its incrementals, so a set is deleted whole or not at all, as Manage Space does.
 - The newest `MinimumSetsToKeep` sets (at least 1, the active set) are never deleted.
-- Nothing is deleted when the drive label is not `ExpectedVolumeLabel`, `BackupRoot` has no `MediaID.bin`, the `AutomaticBackup` task is running, or any set was written in the last 15 minutes.
-- Only backup set folders are touched. Other content on the drive, such as `FileHistory-OldRepo-Safety` and `WindowsImageBackup`, is never deleted.
+- Nothing is deleted when the drive label is not `ExpectedVolumeLabel`, neither `BackupRoot` nor this computer's image folder has the Windows Backup media marker, the `AutomaticBackup` task is running, or any set or image was written in the last 15 minutes.
+- System images are trimmed after the backup sets, oldest first, one at a time, with `wbadmin delete backup`. At most `MaximumImagesToKeep` stay. Below `MinimumFreePercent`, more are removed, down to `MinimumImagesToKeep`. The newest image is never deleted.
+- Only images of this computer are touched. Images of other computers and all other content on the drive are never deleted.
 
 ## Settings
 
-`BackupSpaceTrim.json`: `TargetDrive`, `ExpectedVolumeLabel`, `BackupRoot`, `MinimumFreePercent`, `MinimumSetsToKeep`, `ReminderHours` (how often the "target not met" toast may repeat), `NotifyOnEveryRun` (also toast when a run deletes nothing; useful while confirming the task works, then set to `false`).
+`BackupSpaceTrim.json`: `TargetDrive`, `ExpectedVolumeLabel`, `BackupRoot`, `MinimumFreePercent`, `MinimumSetsToKeep`, `MaximumImagesToKeep`, `MinimumImagesToKeep`, `ReminderHours` (how often the "target not met" toast may repeat), `NotifyOnEveryRun` (also toast when a run deletes nothing; useful while confirming the task works, then set to `false`).
 
 ## Alerts and evidence
 
@@ -32,7 +33,7 @@ Toasts: a status toast on every run when `NotifyOnEveryRun` is on, one after eac
 
 ## Limits
 
-Windows has no supported command-line equivalent of Manage Space for file backups (`wbadmin delete backup` is Server-only), so the script deletes the set folders directly. After the first real trim, open Manage space > View backups to confirm the deleted period is gone. System image versions (shadow copies on the drive) are not trimmed. Windows caps them through shadow storage (149 GB maximum on `L:`).
+Windows has no supported command-line equivalent of Manage Space for file backups, so the script deletes the set folders directly. After the first real trim, open Manage space > View backups to confirm the deleted period is gone. `wbadmin delete backup` was Server-only in older Windows versions; it is present in Windows 11 26H2 (checked 2026-12-24). A backup runs before the next trim, so the drive briefly holds one image more than the maximum.
 
 ## Tests
 

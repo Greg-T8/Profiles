@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Trims the oldest Windows Backup and Restore (Windows 7) backup sets so the backup drive keeps a target share free.
+    Trims the oldest Windows Backup and Restore (Windows 7) backup sets and system images so the backup drive keeps a target share free.
 
 .DESCRIPTION
     Automates the "Manage space > View backups > Delete" step of Backup and
@@ -8,6 +8,11 @@
     while it is below MinimumFreePercent, deletes whole "Backup Set" folders,
     oldest first. The newest MinimumSetsToKeep sets (at least one, the active
     set that receives incremental backups) are never deleted.
+
+    System images are trimmed with "wbadmin delete backup", one version at a
+    time, oldest first, for this computer only. At most MaximumImagesToKeep
+    images stay. While the drive is below MinimumFreePercent, more are
+    removed, down to MinimumImagesToKeep. The newest image is never deleted.
 
     Only folders named "Backup Set YYYY-MM-DD HHMMSS" directly under
     BackupRoot are candidates. The run stops without deleting anything when
@@ -25,8 +30,9 @@
     Greg Tate & coding agent
 
 .NOTES
-    Last Modified: 2026-12-19
+    Last Modified: 2026-12-24
     Revision History:
+        2026-12-24 - Trim old system images; allow a drive that holds only images.
         2026-12-19 - Add NotifyOnEveryRun status toast for quiet runs.
         2026-12-19 - Initial version
 #>
@@ -99,6 +105,24 @@ $Helpers = {
         }
     }
 
+    # Parse the version identifiers (UTC) from "wbadmin get versions" output.
+    function ConvertFrom-WbadminVersion([string[]]$Text) {
+        foreach ($match in [regex]::Matches(($Text -join "`n"), '(?m)\b(\d{2}/\d{2}/\d{4}-\d{2}:\d{2})\s*$')) {
+            $id = $match.Groups[1].Value
+            [pscustomobject]@{ Id = $id; Stamp = [datetime]::ParseExact($id, 'MM/dd/yyyy-HH:mm', [cultureinfo]::InvariantCulture) }
+        }
+    }
+
+    # Choose the next image to delete, or return $null when the remaining images should stay.
+    function Get-NextImageToTrim([object[]]$Images, [double]$FreePercent, [double]$MinimumFreePercent, [int]$MaximumImagesToKeep, [int]$MinimumImagesToKeep) {
+        $minimum = [math]::Max(1, $MinimumImagesToKeep)
+        $maximum = [math]::Max($minimum, $MaximumImagesToKeep)
+        $limit   = if ($FreePercent -lt $MinimumFreePercent) { $minimum } else { $maximum }
+        if (@($Images).Count -le $limit) { return $null }
+
+        @($Images | Sort-Object Stamp)[0]
+    }
+
     # Test whether any backup set was written recently, which means a backup is in progress.
     function Test-RecentBackupWrite([object[]]$Sets, [datetime]$NowUtc, [double]$Minutes) {
         [bool]($Sets | Where-Object { ($NowUtc - $_.LastWriteUtc).TotalMinutes -lt $Minutes })
@@ -129,12 +153,40 @@ $Helpers = {
         if (-not $volume) { throw "Backup drive $($Config.TargetDrive) is not connected." }
         if ($volume.FileSystemLabel -ne $Config.ExpectedVolumeLabel) { throw "Drive $($Config.TargetDrive) is labeled '$($volume.FileSystemLabel)', expected '$($Config.ExpectedVolumeLabel)'. Nothing deleted." }
 
-        # The backup root must sit on that drive and carry the Windows Backup media marker.
+        # The backup root must sit on that drive. File backup sets or this computer's images must carry the media marker.
         $root = $Config.BackupRoot.TrimEnd('\')
         if (-not $root.StartsWith("$letter`:\", [StringComparison]::OrdinalIgnoreCase)) { throw "BackupRoot $root is not on $($Config.TargetDrive)." }
-        if (-not (Test-Path -LiteralPath (Join-Path $root 'MediaID.bin'))) { throw "No Windows Backup media marker in $root. Nothing deleted." }
+        $markers = (Join-Path $root 'MediaID.bin'), (Join-Path (Get-ImageRoot $Config) 'MediaId')
+        if (-not ($markers | Where-Object { Test-Path -LiteralPath $_ })) { throw "No Windows Backup media marker in $root or $(Get-ImageRoot $Config). Nothing deleted." }
 
         $volume
+    }
+
+    # Return the folder that holds this computer's system images.
+    function Get-ImageRoot([object]$Config) {
+        '{0}\WindowsImageBackup\{1}' -f $Config.TargetDrive.TrimEnd('\'), $env:COMPUTERNAME
+    }
+
+    # Run wbadmin and return its output, or throw when it reports a failure.
+    function Invoke-Wbadmin([string[]]$ArgumentList) {
+        $output = & (Join-Path $env:SystemRoot 'System32\wbadmin.exe') @ArgumentList 2>&1 | ForEach-Object { "$_" }
+        if ($LASTEXITCODE -ne 0) { throw "wbadmin $($ArgumentList -join ' ') failed ($LASTEXITCODE): $(($output | Where-Object { $_ -match '\S' } | Select-Object -Last 2) -join ' ')" }
+        $output
+    }
+
+    # List this computer's image versions on the backup drive.
+    function Get-ImageVersion([object]$Config) {
+        if (-not (Test-Path -LiteralPath (Get-ImageRoot $Config))) { return }
+        ConvertFrom-WbadminVersion (Invoke-Wbadmin @('get', 'versions', "-backupTarget:$($Config.TargetDrive)", "-machine:$env:COMPUTERNAME"))
+    }
+
+    # Test whether this computer's image files were written recently, which means an image is in progress.
+    function Test-RecentImageWrite([object]$Config, [double]$Minutes) {
+        $root = Get-ImageRoot $Config
+        if (-not (Test-Path -LiteralPath $root)) { return $false }
+
+        $writes = @(Get-ChildItem -LiteralPath $root -Recurse -File -Force -ErrorAction Stop | ForEach-Object { [pscustomobject]@{ LastWriteUtc = $_.LastWriteTimeUtc } })
+        Test-RecentBackupWrite $writes ([datetime]::UtcNow) $Minutes
     }
 
     # Test whether Windows Backup is writing now, so a set is never deleted mid-backup.
@@ -147,6 +199,9 @@ $Helpers = {
 
     # List the backup set folders under the backup root with their start time, size, and last write.
     function Get-BackupSet([string]$Root) {
+        if (-not (Test-Path -LiteralPath $Root)) { return }
+
+        # Measure each backup set folder.
         foreach ($folder in Get-ChildItem -LiteralPath $Root -Directory -Force) {
             $stamp = Get-BackupSetStamp $folder.Name
             if (-not $stamp) { continue }
@@ -174,6 +229,18 @@ $Helpers = {
         $true
     }
 
+    # Delete one image version of this computer and confirm that it is gone, honoring -WhatIf.
+    function Remove-ImageVersion {
+        [CmdletBinding(SupportsShouldProcess)]
+        param([object]$Image, [object]$Config)
+
+        if (-not $PSCmdlet.ShouldProcess("$env:COMPUTERNAME image $($Image.Id) UTC on $($Config.TargetDrive)", 'Delete system image')) { return $false }
+
+        Invoke-Wbadmin @('delete', 'backup', "-version:$($Image.Id)", "-backupTarget:$($Config.TargetDrive)", "-machine:$env:COMPUTERNAME", '-quiet') | Out-Null
+        if ($Image.Id -in @(Get-ImageVersion $Config).Id) { throw "Image still present after delete: $($Image.Id)" }
+        $true
+    }
+
     # Append a timestamped line to the trim log.
     function Write-TrimLog([string]$Message) {
         New-Item -ItemType Directory -Path $StateRoot -Force | Out-Null
@@ -187,13 +254,13 @@ $Helpers = {
     }
 
     # Warn that the target cannot be met, at most once per reminder interval.
-    function Send-UnmetTargetAlert([object]$Plan, [object]$Config) {
+    function Send-UnmetTargetAlert([double]$FreePercent, [object]$Config) {
         $recent = (Test-Path -LiteralPath $MarkerPath) -and ((Get-Date) - (Get-Item -LiteralPath $MarkerPath).LastWriteTime).TotalHours -lt [double]$Config.ReminderHours
         if ($recent) { return }
 
         New-Item -ItemType Directory -Path $StateRoot -Force | Out-Null
         Set-Content -LiteralPath $MarkerPath -Value (Get-Date).ToString('o')
-        Show-BackupSpaceTrimToast 'Backup drive: low space' ("{0} is {1}% free after trimming; target {2}%. Only the newest {3} set(s) remain. Free space by hand or lower MinimumFreePercent." -f $Config.TargetDrive, $Plan.ProjectedFreePercent, $Config.MinimumFreePercent, $Config.MinimumSetsToKeep)
+        Show-BackupSpaceTrimToast 'Backup drive: low space' ("{0} is {1}% free after trimming; target {2}%. Only the newest backups remain. Free space by hand or lower MinimumFreePercent." -f $Config.TargetDrive, $FreePercent, $Config.MinimumFreePercent)
     }
 
     # Display a Windows toast through a hidden Windows PowerShell host.
@@ -219,7 +286,26 @@ $xml.LoadXml([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__DATA
 
     #region ORCHESTRATION
 
-    # Measure the drive, plan the trim, delete the planned sets, and report.
+    # Delete old images one at a time, measuring free space again after each, and return the deleted identifiers.
+    function Invoke-ImageTrim([object]$Config) {
+        $images = @(Get-ImageVersion $Config)
+
+        # Stop when the remaining images should stay, or when a delete is only previewed or declined.
+        while ($true) {
+            $volume = Get-Volume -DriveLetter $Config.TargetDrive.TrimEnd(':', '\')
+            $free   = Get-FreePercent $volume.SizeRemaining $volume.Size
+            $next   = Get-NextImageToTrim $images $free ([double]$Config.MinimumFreePercent) ([int]$Config.MaximumImagesToKeep) ([int]$Config.MinimumImagesToKeep)
+            if (-not $next) { break }
+
+            # Record each confirmed deletion before looking for the next one.
+            if (-not (Remove-ImageVersion -Image $next -Config $Config)) { break }
+            Write-TrimLog "Deleted image $($next.Id) UTC of $env:COMPUTERNAME."
+            $next.Id
+            $images = @($images | Where-Object Id -ne $next.Id)
+        }
+    }
+
+    # Measure the drive, plan the trim, delete the planned sets and images, and report.
     function Invoke-BackupSpaceTrim {
         $config = Get-BackupSpaceTrimConfig
 
@@ -234,7 +320,7 @@ $xml.LoadXml([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__DATA
         $sets = @(Get-BackupSet $config.BackupRoot)
 
         # Never delete while Windows Backup is writing to the drive.
-        if (Test-BackupRunning $sets) {
+        if ((Test-BackupRunning $sets) -or (Test-RecentImageWrite $config 15)) {
             Write-TrimLog 'Skipped: Windows Backup is running.'
             Write-Output 'Windows Backup is running; skipped this run.'
             return
@@ -251,32 +337,48 @@ $xml.LoadXml([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__DATA
             }
         }
 
+        # Trim images after the file backup sets, then measure the result.
+        try {
+            $images        = @(Get-ImageVersion $config)
+            $deletedImages = @(Invoke-ImageTrim $config)
+        }
+        catch {
+            Write-TrimLog "Image trim failed: $($_.Exception.Message)"
+            Show-BackupSpaceTrimToast 'Image trim failed' $_.Exception.Message
+            throw
+        }
+        Write-Host ("Images of {0}: {1} found, {2} deleted, keep {3} to {4}." -f $env:COMPUTERNAME, $images.Count, $deletedImages.Count, $config.MinimumImagesToKeep, $config.MaximumImagesToKeep)
+        foreach ($name in $deletedImages) { $deleted.Add("image $name") }
+
         $after = Get-Volume -DriveLetter $config.TargetDrive.TrimEnd(':', '\')
+        $freeAfter = Get-FreePercent $after.SizeRemaining $after.Size
+        $targetMet = $freeAfter -ge [double]$config.MinimumFreePercent
         $status = [pscustomobject]@{
             TimestampUtc       = [datetime]::UtcNow.ToString('o')
             WhatIf             = [bool]$WhatIfPreference
             FreePercentBefore  = $plan.CurrentFreePercent
-            FreePercentAfter   = Get-FreePercent $after.SizeRemaining $after.Size
+            FreePercentAfter   = $freeAfter
             TargetFreePercent  = [double]$config.MinimumFreePercent
             Deleted            = @($deleted)
             Remaining          = @($sets | Where-Object { $_.Name -notin $deleted } | ForEach-Object { $_.Name })
-            TargetMet          = $plan.TargetMet
+            RemainingImages    = @($images.Id | Where-Object { $_ -notin $deletedImages })
+            TargetMet          = $targetMet
         }
 
         # A preview leaves no trace; a real run records its result.
         if ($WhatIfPreference) { return }
 
         Write-TrimStatus $status
-        if (-not $deleted.Count -and $plan.TargetMet) { Write-TrimLog "No trim needed: $($status.FreePercentAfter)% free." }
+        if (-not $deleted.Count -and $targetMet) { Write-TrimLog "No trim needed: $($status.FreePercentAfter)% free." }
         if ($deleted.Count) { Show-BackupSpaceTrimToast 'Backup drive trimmed' ("Deleted {0}. {1} is now {2}% free." -f ($deleted -join ', '), $config.TargetDrive, $status.FreePercentAfter) }
 
         # Confirm a quiet run when every-run notifications are on.
-        if (-not $deleted.Count -and $plan.TargetMet -and $config.NotifyOnEveryRun) {
-            Show-BackupSpaceTrimToast 'Backup trim ran' ("{0} is {1}% free (target {2}%). Nothing to delete; {3} set(s) kept." -f $config.TargetDrive, $status.FreePercentAfter, $config.MinimumFreePercent, $sets.Count)
+        if (-not $deleted.Count -and $targetMet -and $config.NotifyOnEveryRun) {
+            Show-BackupSpaceTrimToast 'Backup trim ran' ("{0} is {1}% free (target {2}%). Nothing to delete; {3} set(s) and {4} image(s) kept." -f $config.TargetDrive, $status.FreePercentAfter, $config.MinimumFreePercent, $sets.Count, $images.Count)
         }
-        if (-not $plan.TargetMet) {
-            Write-TrimLog "Target not met: $($plan.ProjectedFreePercent)% free with the newest $($config.MinimumSetsToKeep) set(s) kept."
-            Send-UnmetTargetAlert $plan $config
+        if (-not $targetMet) {
+            Write-TrimLog "Target not met: $freeAfter% free with the newest backups kept."
+            Send-UnmetTargetAlert $freeAfter $config
         }
     }
 

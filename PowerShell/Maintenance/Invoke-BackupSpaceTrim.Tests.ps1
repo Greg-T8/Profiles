@@ -77,3 +77,35 @@ Describe 'Get-TrimPlan' {
         $plan.TargetMet | Should -BeFalse
     }
 }
+
+Describe 'ConvertFrom-WbadminVersion' {
+    It 'reads every version identifier and ignores the other lines' {
+        $text = 'Backup time: 12/24/2026 4:20 PM', 'Backup target: Fixed Disk labeled Image Backup(L:)', 'Version identifier: 12/24/2026-22:20', 'Can recover: Volume(s), File(s)', '', 'Version identifier: 12/27/2026-12:00'
+        $versions = @(ConvertFrom-WbadminVersion $text)
+        $versions.Id | Should -Be @('12/24/2026-22:20', '12/27/2026-12:00')
+        $versions[0].Stamp | Should -Be ([datetime]::new(2026, 12, 24, 22, 20, 0))
+    }
+    It 'returns nothing when no version is listed' {
+        @(ConvertFrom-WbadminVersion @('There are no backups.')).Count | Should -Be 0
+    }
+}
+
+Describe 'Get-NextImageToTrim' {
+    BeforeAll {
+        # Out of order on purpose, across a year boundary.
+        $script:Images = @(ConvertFrom-WbadminVersion @('Version identifier: 01/03/2027-12:00', 'Version identifier: 12/24/2026-22:20', 'Version identifier: 12/27/2026-12:00'))
+    }
+    It 'deletes the oldest image when there are more than the maximum' {
+        (Get-NextImageToTrim $Images 80 40 2 1).Id | Should -Be '12/24/2026-22:20'
+    }
+    It 'keeps the maximum when space is fine' {
+        Get-NextImageToTrim @($Images | Where-Object Id -ne '12/24/2026-22:20') 40 40 2 1 | Should -BeNullOrEmpty
+    }
+    It 'goes down to the minimum when space is low' {
+        (Get-NextImageToTrim @($Images | Where-Object Id -ne '12/24/2026-22:20') 39.9 40 2 1).Id | Should -Be '12/27/2026-12:00'
+    }
+    It 'never deletes the only image, even with a minimum of zero' {
+        Get-NextImageToTrim @($Images[0]) 1 40 0 0 | Should -BeNullOrEmpty
+        Get-NextImageToTrim @() 1 40 2 1 | Should -BeNullOrEmpty
+    }
+}

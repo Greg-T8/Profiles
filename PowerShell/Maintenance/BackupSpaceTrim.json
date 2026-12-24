@@ -4,6 +4,8 @@
   "BackupRoot": "L:\\%COMPUTERNAME%",
   "MinimumFreePercent": 40,
   "MinimumSetsToKeep": 1,
+  "MaximumImagesToKeep": 2,
+  "MinimumImagesToKeep": 1,
   "ReminderHours": 24,
   "NotifyOnEveryRun": true
 }
