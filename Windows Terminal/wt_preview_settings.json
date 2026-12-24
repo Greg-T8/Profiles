@@ -82,57 +82,9 @@
                 "name": "Windows PowerShell"
             },
             {
-                "guid": "{51855cb2-8cce-5362-8f54-464b92b32386}",
-                "hidden": false,
-                "icon": "D:/WSL/Ubuntu/Ubuntu.png",
-                "name": "Ubuntu",
-                "source": "CanonicalGroupLimited.Ubuntu_79rhkp1fndgsc"
-            },
-            {
-                "colorScheme": "Campbell",
-                "commandline": "wsl -d CCode -u gtate --cd ~",
-                "guid": "{7fa96521-c0ad-4ae1-b324-2c9c7544ecee}",
-                "hidden": false,
-                "icon": "D:/WSL/C Code/C Code.png",
-                "name": "C Code"
-            },
-            {
-                "guid": "{bbc71d72-5556-5e37-aed1-5700de59c659}",
-                "hidden": false,
-                "name": "MySQL",
-                "source": "Microsoft.WSL"
-            },
-            {
-                "guid": "{614f5e0c-64ff-52af-9d28-05b7662a24fc}",
-                "hidden": false,
-                "name": "Kubernetes",
-                "source": "Microsoft.WSL"
-            },
-            {
-                "commandline": "wsl -d Kali -u gtate --cd ~",
-                "guid": "{c8f0f6d1-20f3-5a5b-8edf-77524ebae5e9}",
-                "hidden": false,
-                "name": "Kali",
-                "source": "Microsoft.WSL"
-            },
-            {
-                "colorScheme": "Campbell",
-                "commandline": "wsl -d Assembly -u gtate --cd ~",
-                "guid": "{fe9d44ed-86c4-4445-b820-5b2017490971}",
-                "hidden": false,
-                "icon": "D:/WSL/Assembly/Assembly.png",
-                "name": "Assembly"
-            },
-            {
                 "guid": "{0caa0dad-35be-5f56-a8ff-afceeeaa6101}",
                 "hidden": false,
                 "name": "Command Prompt"
-            },
-            {
-                "guid": "{e2d962bd-11b9-5ccb-a0b7-a913da464fd6}",
-                "hidden": false,
-                "name": "AgentDev",
-                "source": "Microsoft.WSL"
             },
             {
                 "guid": "{574e775e-4f2a-5b96-ac1e-a2962a402336}",
@@ -147,26 +99,9 @@
                 "source": "Windows.Terminal.Azure"
             },
             {
-                "guid": "{1312deec-36f4-59ea-a177-17f1b79a27da}",
-                "hidden": false,
-                "name": "Assembly",
-                "source": "Microsoft.WSL"
-            },
-            {
-                "guid": "{356ebfea-2b0c-5a0c-83df-e88de11b2eff}",
-                "hidden": false,
-                "name": "MySQL",
-                "source": "Microsoft.WSL"
-            },
-            {
-                "guid": "{5acc53ac-17c3-55bf-95f3-67c6559afdeb}",
-                "hidden": false,
-                "name": "CCode",
-                "source": "Microsoft.WSL"
-            },
-            {
                 "guid": "{6f1f3fdf-469e-50eb-99ca-597f5e9d5d19}",
                 "hidden": false,
+                "icon": "D:/WSL/Ubuntu/Ubuntu.png",
                 "name": "Ubuntu",
                 "source": "Microsoft.WSL"
             },
@@ -177,12 +112,7 @@
                 "source": "Microsoft.WSL"
             },
             {
-                "guid": "{9d469a7d-c5db-5d88-8904-02e33870c621}",
-                "hidden": false,
-                "name": "Kubernetes",
-                "source": "Microsoft.WSL"
-            },
-            {
+                "commandline": "wsl -d Kali -u gtate --cd ~",
                 "guid": "{be285645-49a3-50ee-ab22-89a242947a22}",
                 "hidden": false,
                 "name": "Kali",
