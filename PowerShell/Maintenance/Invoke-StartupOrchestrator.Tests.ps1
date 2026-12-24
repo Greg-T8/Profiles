@@ -243,11 +243,12 @@ Describe 'StartupOrchestrator.json' {
         $config = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'StartupOrchestrator.json') -Raw | ConvertFrom-Json
         @(Test-StartupConfig $config).Count | Should -Be 0
     }
-    It 'starts Wispr Flow in the first tier, just after the noise filter' {
+    It 'starts Wispr Flow first, without the AMD noise filter' {
         $config = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'StartupOrchestrator.json') -Raw | ConvertFrom-Json
         $wispr = $config.Entries | Where-Object Key -eq 'Startup-User:Wispr Flow.lnk'
         $noise = $config.Entries | Where-Object Key -eq 'HKCU-Run:AMDNoiseSuppression'
         $wispr.Tier | Should -Be 0
-        $wispr.OffsetSeconds | Should -BeGreaterThan $noise.OffsetSeconds
+        $wispr.OffsetSeconds | Should -Be 0
+        $noise.Tier | Should -Be 'Off'
     }
 }
