@@ -21,12 +21,16 @@
     Program: Restore-RebuildTaskbar.ps1
     Last Modified: 2026-12-24
     Revision History:
+        2026-12-24 - Find shortcuts in the backup when OneDrive did not sync them
         2026-12-24 - Initial version
 #>
 
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [string]$PinPath = (Join-Path $env:USERPROFILE 'OneDrive\Apps\Rebuild\Inventory\Taskbar'),
+
+    # Backup copy of the pins, because OneDrive may not sync shortcut files
+    [string]$BackupPath = 'D:\RebuildBackup\Profile\AppData\Roaming\Microsoft\Internet Explorer\Quick Launch\User Pinned',
     [string]$ShortcutPath = (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Taskbar Pins'),
     [string]$LayoutPath = (Join-Path $env:LOCALAPPDATA 'GregTate\TaskbarLayout\taskbar.xml'),
 
@@ -102,11 +106,18 @@ $Helpers = {
         if (-not (Test-Path -LiteralPath $target) -and $MovedPrograms[$target]) { $target = $MovedPrograms[$target] }
         if (-not (Test-Path -LiteralPath $target)) { return New-Result -Status 'Waiting: program not found' -Name $Pin.Name }
 
+        # Use the saved shortcut, or the one in the backup
+        $source = @(
+            Get-Item -LiteralPath (Join-Path $PinPath $Pin.Link) -ErrorAction Ignore
+            Get-ChildItem -LiteralPath $BackupPath -Recurse -File -Force -ErrorAction Ignore | Where-Object Name -EQ $Pin.Link
+        ) | Select-Object -First 1
+        if (-not $source) { return New-Result -Status 'Waiting: shortcut not found' -Name $Pin.Name }
+
         # Honor -WhatIf before making any change
         $path = Join-Path $ShortcutPath $Pin.Link
         if (-not $PSCmdlet.ShouldProcess($path, 'Create shortcut')) { return New-Result -Status 'Preview only' -Name $Pin.Name }
 
-        Save-Shortcut -Pin $Pin -Target $target -Path $path
+        Save-Shortcut -Pin $Pin -Source $source.FullName -Target $target -Path $path
         $escaped = [Security.SecurityElement]::Escape($path)
         New-Result -Status 'Ready' -Name $Pin.Name -Entry "<taskbar:DesktopApp DesktopApplicationLinkPath=`"$escaped`" PinGeneration=`"1`"/>"
     }
@@ -124,10 +135,10 @@ $Helpers = {
 
     function Save-Shortcut {
         # Copy one shortcut, then correct its paths, icon, and taskbar ID
-        param($Pin, [string]$Target, [string]$Path)
+        param($Pin, [string]$Source, [string]$Target, [string]$Path)
 
         New-Item -ItemType Directory -Path $ShortcutPath -Force | Out-Null
-        Copy-Item -LiteralPath (Join-Path $PinPath $Pin.Link) -Destination $Path -Force
+        Copy-Item -LiteralPath $Source -Destination $Path -Force
 
         $icon = [Environment]::ExpandEnvironmentVariables($Pin.Icon)
         $file = $icon -replace ',-?\d+$'
