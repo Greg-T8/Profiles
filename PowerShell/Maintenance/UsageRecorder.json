@@ -1,0 +1,24 @@
+{
+  "IntervalSeconds": 3,
+  "IdleMinutes": 10,
+  "MinimumDays": 10,
+  "ReportPrograms": {
+    "code": "Visual Studio Code",
+    "pwsh": "PowerShell",
+    "windowsterminal": "Windows Terminal",
+    "chrome": "Google Chrome",
+    "msedge": "Microsoft Edge",
+    "snagitcapture": "Snagit",
+    "snagiteditor": "Snagit",
+    "ms-teams": "Microsoft Teams",
+    "outlook": "Microsoft Outlook",
+    "olk": "Microsoft Outlook",
+    "excel": "Microsoft Excel",
+    "winword": "Microsoft Word",
+    "powerpnt": "Microsoft PowerPoint",
+    "onenote": "Microsoft OneNote",
+    "vmmem": "Virtual machines",
+    "vmmemwsl": "Windows Subsystem for Linux",
+    "dwm": "Windows desktop (all monitors)"
+  }
+}
