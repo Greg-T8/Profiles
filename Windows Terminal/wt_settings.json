@@ -6,7 +6,7 @@
     "copyFormatting": "rtf",
     "copyOnSelect": true,
     "defaultProfile": "{81f16587-1b55-49b8-8ced-9042f7c60d19}",
-    "disabledProfileSources": 
+    "disabledProfileSources":
     [
         "Windows.Terminal.PowerShellCore"
     ],
@@ -14,7 +14,7 @@
     "focusFollowMouse": true,
     "initialCols": 180,
     "initialRows": 50,
-    "keybindings": 
+    "keybindings":
     [
         {
             "id": "unbound",
@@ -33,7 +33,7 @@
             "keys": "ctrl+v"
         }
     ],
-    "newTabMenu": 
+    "newTabMenu":
     [
         {
             "icon": null,
@@ -47,14 +47,14 @@
             "type": "remainingProfiles"
         }
     ],
-    "profiles": 
+    "profiles":
     {
-        "defaults": 
+        "defaults":
         {
             "adjustIndistinguishableColors": "always",
             "colorScheme": "CGA",
             "experimental.repositionCursorWithMouse": false,
-            "font": 
+            "font":
             {
                 "face": "CaskaydiaMono Nerd Font Mono",
                 "size": 15
@@ -64,7 +64,7 @@
             "snapOnInput": true,
             "useAcrylic": true
         },
-        "list": 
+        "list":
         [
             {
                 "colorScheme": "CGA",
@@ -112,10 +112,107 @@
     },
     "schemes": [],
     "searchWebDefaultQueryUrl": "https://www.google.com/search?q=%22%s%22",
-    "theme": "system",
-    "themes": [],
+    "theme": "Midnight Blue",
+    "themes":
+    [
+        {
+            "name": "Midnight Blue",
+            "tab":
+            {
+                "background": "terminalBackground",
+                "unfocusedBackground": "#00000000"
+            },
+            "tabRow":
+            {
+                "background": "#12305CFF",
+                "unfocusedBackground": "#0C1F3BFF"
+            },
+            "window":
+            {
+                "applicationTheme": "dark",
+                "frame": "#3B78C9FF",
+                "unfocusedFrame": "#0C1F3BFF"
+            }
+        },
+        {
+            "name": "Deep Teal",
+            "tab":
+            {
+                "background": "terminalBackground",
+                "unfocusedBackground": "#00000000"
+            },
+            "tabRow":
+            {
+                "background": "#0B4A4FFF",
+                "unfocusedBackground": "#083034FF"
+            },
+            "window":
+            {
+                "applicationTheme": "dark",
+                "frame": "#1FA3A8FF",
+                "unfocusedFrame": "#083034FF"
+            }
+        },
+        {
+            "name": "Dark Plum",
+            "tab":
+            {
+                "background": "terminalBackground",
+                "unfocusedBackground": "#00000000"
+            },
+            "tabRow":
+            {
+                "background": "#43205CFF",
+                "unfocusedBackground": "#2B153BFF"
+            },
+            "window":
+            {
+                "applicationTheme": "dark",
+                "frame": "#9250C2FF",
+                "unfocusedFrame": "#2B153BFF"
+            }
+        },
+        {
+            "name": "Forest Green",
+            "tab":
+            {
+                "background": "terminalBackground",
+                "unfocusedBackground": "#00000000"
+            },
+            "tabRow":
+            {
+                "background": "#17472DFF",
+                "unfocusedBackground": "#0F2E1DFF"
+            },
+            "window":
+            {
+                "applicationTheme": "dark",
+                "frame": "#3A9A63FF",
+                "unfocusedFrame": "#0F2E1DFF"
+            }
+        },
+        {
+            "name": "Burgundy",
+            "tab":
+            {
+                "background": "terminalBackground",
+                "unfocusedBackground": "#00000000"
+            },
+            "tabRow":
+            {
+                "background": "#5A1A2BFF",
+                "unfocusedBackground": "#3A111CFF"
+            },
+            "window":
+            {
+                "applicationTheme": "dark",
+                "frame": "#B8405EFF",
+                "unfocusedFrame": "#3A111CFF"
+            }
+        }
+    ],
     "trimBlockSelection": true,
-    "useAcrylicInTabRow": true,
+    "useAcrylicInTabRow": false,
     "warning.confirmCloseAllTabs": false,
     "warning.largePaste": false,
     "warning.multiLinePaste": "never",
