@@ -1,0 +1,7 @@
+{
+  "DelayMinutes": 10,
+  "MinimumSamples": 3,
+  "MemoryRiseMB": 300,
+  "MemoryRisePercent": 50,
+  "MemoryAlertExclude": ["chrome.exe", "msedge.exe"]
+}
