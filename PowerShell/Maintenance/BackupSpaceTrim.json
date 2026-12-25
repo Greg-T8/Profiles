@@ -2,7 +2,7 @@
   "TargetDrive": "L:",
   "ExpectedVolumeLabel": "Image Backup",
   "BackupRoot": "L:\\%COMPUTERNAME%",
-  "MinimumFreePercent": 40,
+  "MinimumFreePercent": 20,
   "MinimumSetsToKeep": 1,
   "MaximumImagesToKeep": 2,
   "MinimumImagesToKeep": 1,
