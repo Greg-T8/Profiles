@@ -108,6 +108,7 @@
             {
                 "guid": "{72a6b6c2-393f-5599-868e-4bd506127b45}",
                 "hidden": false,
+                "icon": "D:/WSL/AgentDev/AgentDev.png",
                 "name": "AgentDev",
                 "source": "Microsoft.WSL"
             },
@@ -115,6 +116,7 @@
                 "commandline": "wsl -d Kali -u gtate --cd ~",
                 "guid": "{be285645-49a3-50ee-ab22-89a242947a22}",
                 "hidden": false,
+                "icon": "D:/WSL/Kali/Kali.png",
                 "name": "Kali",
                 "source": "Microsoft.WSL"
             }
