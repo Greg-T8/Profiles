@@ -212,7 +212,7 @@
         }
     ],
     "trimBlockSelection": true,
-    "useAcrylicInTabRow": false,
+    "useAcrylicInTabRow": true,
     "warning.confirmCloseAllTabs": false,
     "warning.largePaste": false,
     "warning.multiLinePaste": "never",
