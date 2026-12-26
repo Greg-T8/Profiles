@@ -180,6 +180,13 @@
           "path": "c:\\Users\\gregt\\LocalCode\\Learning\\LearningAzure\\LearningAzure.code-workspace"
         },
         {
+          "color": "#0f766e",
+          "id": "learningq4w8zt2mxkmsj7learn",
+          "isGitRepo": true,
+          "name": "Learning",
+          "path": "c:\\Users\\gregt\\LocalCode\\Learning\\Learning\\Learning.code-workspace"
+        },
+        {
           "color": "#1ca5eb",
           "id": "hypervoh8xrbq98mm6av71w",
           "isGitRepo": true,
@@ -206,13 +213,6 @@
           "isGitRepo": true,
           "name": "Azure Naming Tool",
           "path": "c:\\Users\\gregt\\LocalCode\\Projects\\Azure_Naming_Tool\\github_action_logs\\Azure_Naming_Tool.code-workspace"
-        },
-        {
-          "color": "#97CD2D",
-          "id": "prodev9urrgm7bumt8eyyqr",
-          "isGitRepo": true,
-          "name": "ProDev",
-          "path": "c:\\Users\\gregt\\LocalCode\\Learning\\ProDev\\ProDev.code-workspace"
         }
       ]
     },
@@ -302,7 +302,7 @@
           "id": "quisitivetemplatesxypt88f08mt8jgi1q",
           "isGitRepo": true,
           "name": "Deliverable Accelerator",
-          "path": "c:\\Users\\gregt\\OneDrive - Quisitive\\Deliverable_Accelerator\\Deliverable_Accelerator.code-workspace"
+          "path": "c:\\Users\\gregt\\OneDrive - Quisitive\\Deliverable_Accelerator\\deliverable-accelerator.code-workspace"
         },
         {
           "color": "#041C2C",
@@ -381,18 +381,11 @@
       "id": "projectshb76ydg10mmaoptep",
       "projects": [
         {
-          "color": "#E64E03",
-          "id": "azurecostmanagementiy3x8z6rqmsr8jnjj",
+          "color": "#c2560c",
+          "id": "toolsn7c3vy5hrpmsj7tools",
           "isGitRepo": true,
-          "name": "AzureCostManagement",
-          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\AzureCostManagement\\AzureCostManagement.code-workspace"
-        },
-        {
-          "color": "#1B127B",
-          "id": "epubsplitterz34ttmscjmmt4u86l",
-          "isGitRepo": true,
-          "name": "ePubSplitter",
-          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\ePubSplitter\\ePubSplitter.code-workspace"
+          "name": "Tools",
+          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\Tools\\Tools.code-workspace"
         },
         {
           "color": "#F8DD5C",
@@ -400,20 +393,6 @@
           "isGitRepo": false,
           "name": "LinguaCircuit",
           "path": "c:\\Users\\gregt\\LocalCode\\Projects\\LinguaCircuit\\LinguaCircuit.code-workspace"
-        },
-        {
-          "color": "#8b4789",
-          "id": "videotonotesxhl46tqmumm66ivrs",
-          "isGitRepo": true,
-          "name": "VideoToNotes",
-          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\VideoToNotes\\VideoToNotes.code-workspace"
-        },
-        {
-          "color": "#C59922",
-          "id": "documentwriterm4jvkfl7cmm9panzj",
-          "isGitRepo": true,
-          "name": "DocumentWriter",
-          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\DocumentWriter\\DocumentWriter.code-workspace"
         }
       ]
     },
