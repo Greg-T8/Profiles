@@ -168,6 +168,47 @@
   "dashboard.openOnStartup": "empty workspace",
   "dashboard.projectData": [
     {
+      "groupName": "Profile and App Configurations",
+      "id": "profiles2ce7zszmvmaipjlz7",
+      "projects": [
+        {
+          "color": "#026395",
+          "id": "profilesekzwdssqzmpwntozn",
+          "isGitRepo": true,
+          "name": "Profiles",
+          "path": "c:\\Users\\gregt\\OneDrive\\Apps\\Profiles\\Profiles.code-workspace"
+        },
+        {
+          "color": "#1E90FF",
+          "id": "agenttoolkit4ymzfdlrtmm67907i",
+          "isGitRepo": true,
+          "name": "Agent-Toolkit",
+          "path": "c:\\Users\\gregt\\LocalCode\\Agent-Toolkit\\Agent-Toolkit.code-workspace"
+        },
+        {
+          "color": "#863c3c",
+          "id": "kinesisadv360propzyl5z5ldmaiqdlui",
+          "isGitRepo": true,
+          "name": "KinesisAdv360Pro",
+          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\KinesisAdv360Pro\\KinesisAdv360Pro.code-workspace"
+        },
+        {
+          "color": "#E7CD8C",
+          "id": "sshuvtn5lsdumak0ocp9",
+          "isGitRepo": false,
+          "name": "SSH",
+          "path": "c:/Users/gregt/OneDrive/Apps/ssh/ssh.code-workspace"
+        },
+        {
+          "color": "#e916a0",
+          "id": "githubprofilehmhoxw6k5maiqd6ny",
+          "isGitRepo": true,
+          "name": "GitHub Profile",
+          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\GitHubProfile"
+        }
+      ]
+    },
+    {
       "collapsed": false,
       "groupName": "Learning",
       "id": "projectsu85uk6mvamm66iem5",
@@ -180,11 +221,11 @@
           "path": "c:\\Users\\gregt\\LocalCode\\Learning\\LearningAzure\\LearningAzure.code-workspace"
         },
         {
-          "color": "#0f766e",
-          "id": "learningq4w8zt2mxkmsj7learn",
+          "color": "#ABA0D9",
+          "id": "alzcmuev0oltmrxf3yr1",
           "isGitRepo": true,
-          "name": "Learning",
-          "path": "c:\\Users\\gregt\\LocalCode\\Learning\\Learning\\Learning.code-workspace"
+          "name": "ALZ",
+          "path": "c:\\Users\\gregt\\LocalCode\\Lab\\ALZ\\ALZ.code-workspace"
         },
         {
           "color": "#1ca5eb",
@@ -194,18 +235,11 @@
           "path": "c:\\Users\\gregt\\LocalCode\\Projects\\Hyper-V\\Hyper-V.code-workspace"
         },
         {
-          "color": "#6b2c91",
-          "id": "terraformpracticexe0nomgakmm66jka6",
+          "color": "#0f766e",
+          "id": "learningq4w8zt2mxkmsj7learn",
           "isGitRepo": true,
-          "name": "Terraform-Practice",
-          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\Terraform\\Terraform-Practice.code-workspace"
-        },
-        {
-          "color": "#ABA0D9",
-          "id": "alzcmuev0oltmrxf3yr1",
-          "isGitRepo": true,
-          "name": "ALZ",
-          "path": "c:\\Users\\gregt\\LocalCode\\Lab\\ALZ\\ALZ.code-workspace"
+          "name": "Learning",
+          "path": "c:\\Users\\gregt\\LocalCode\\Learning\\Learning\\Learning.code-workspace"
         },
         {
           "color": "#4077ce",
@@ -213,82 +247,6 @@
           "isGitRepo": true,
           "name": "Azure Naming Tool",
           "path": "c:\\Users\\gregt\\LocalCode\\Projects\\Azure_Naming_Tool\\github_action_logs\\Azure_Naming_Tool.code-workspace"
-        }
-      ]
-    },
-    {
-      "groupName": "Profile and App Configurations",
-      "id": "profiles2ce7zszmvmaipjlz7",
-      "projects": [
-        {
-          "color": "#026395",
-          "id": "profilesekzwdssqzmpwntozn",
-          "isGitRepo": true,
-          "name": "Profiles",
-          "path": "c:\\Users\\gregt\\OneDrive\\Apps\\Profiles\\Profiles.code-workspace"
-        },
-        {
-          "color": "#012456",
-          "id": "powershellz7gs6blw9maiqej5p",
-          "isGitRepo": true,
-          "name": "PowerShell",
-          "path": "c:/Users/gregt/OneDrive/Apps/Profiles/PowerShell/PowerShell.code-workspace"
-        },
-        {
-          "color": "#DCB20C",
-          "id": "vscodeoodjqtkzxmaiqetz9",
-          "isGitRepo": true,
-          "name": "VSCode",
-          "path": "c:/Users/gregt/OneDrive/Apps/Profiles/VSCode"
-        },
-        {
-          "color": "#1E90FF",
-          "id": "agenttoolkit4ymzfdlrtmm67907i",
-          "isGitRepo": true,
-          "name": "Agent-Toolkit",
-          "path": "c:\\Users\\gregt\\LocalCode\\Agent-Toolkit\\Agent-Toolkit.code-workspace"
-        },
-        {
-          "color": "#8EABC1",
-          "id": "neovim4vkv167demaiqe71b",
-          "isGitRepo": true,
-          "name": "Neovim",
-          "path": "c:\\Users\\gregt\\OneDrive\\Apps\\Profiles\\Neovim"
-        },
-        {
-          "color": "#E7CD8C",
-          "id": "sshuvtn5lsdumak0ocp9",
-          "isGitRepo": false,
-          "name": "SSH",
-          "path": "c:/Users/gregt/OneDrive/Apps/ssh/ssh.code-workspace"
-        },
-        {
-          "color": "#863c3c",
-          "id": "kinesisadv360propzyl5z5ldmaiqdlui",
-          "isGitRepo": true,
-          "name": "KinesisAdv360Pro",
-          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\KinesisAdv360Pro\\KinesisAdv360Pro.code-workspace"
-        },
-        {
-          "color": "#C1BAB0",
-          "id": "linux74t6w9m8lmhkdene8",
-          "isGitRepo": true,
-          "name": "Linux",
-          "path": "c:\\Users\\gregt\\OneDrive\\Apps\\Profiles\\Linux"
-        },
-        {
-          "color": "#0290fd",
-          "id": "windowsterminalgumg8ku9kmaiqf605",
-          "isGitRepo": true,
-          "name": "Windows Terminal",
-          "path": "c:/Users/gregt/OneDrive/Apps/Profiles/Windows Terminal"
-        },
-        {
-          "color": "#e916a0",
-          "id": "githubprofilehmhoxw6k5maiqd6ny",
-          "isGitRepo": true,
-          "name": "GitHub Profile",
-          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\GitHubProfile"
         }
       ]
     },
@@ -312,13 +270,6 @@
           "path": "c:\\Users\\gregt\\LocalCode\\Clients\\BART\\BART.code-workspace"
         },
         {
-          "color": "#1B51A3",
-          "id": "d4cijab7n1k3mplnhtzu",
-          "isGitRepo": true,
-          "name": "D4C",
-          "path": "c:\\Users\\gregt\\LocalCode\\Clients\\D4C\\D4C.code-workspace"
-        },
-        {
           "color": "#00a3ad",
           "id": "austinenergyth44gg9mmmoa4d3ay",
           "isGitRepo": true,
@@ -333,25 +284,11 @@
           "path": "c:\\Users\\gregt\\LocalCode\\Clients\\Bell\\Client-Bell.code-workspace"
         },
         {
-          "color": "#4683ca",
-          "id": "azuregovernance1jywyu2t8mnu7dtdy",
+          "color": "#1B51A3",
+          "id": "d4cijab7n1k3mplnhtzu",
           "isGitRepo": true,
-          "name": "Azure Governance",
-          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\AzureGovernance\\AzureGovernance.code-workspace"
-        },
-        {
-          "color": "#b2e8f6",
-          "id": "inframaindxulh4tchmq6zek2a",
-          "isGitRepo": true,
-          "name": "Infra-Main",
-          "path": "c:\\Users\\gregt\\LocalCode\\Quisitive\\Infra-Main\\Infra-Main.code-workspace"
-        },
-        {
-          "color": "#00b3e2",
-          "id": "infraterraformqz8iyjzhfmnhjdlpx",
-          "isGitRepo": false,
-          "name": "Infra-Terraform",
-          "path": "c:\\Users\\gregt\\LocalCode\\Quisitive\\Infra-Terraform\\Infra-Terraform.code-workspace"
+          "name": "D4C",
+          "path": "c:\\Users\\gregt\\LocalCode\\Clients\\D4C\\D4C.code-workspace"
         },
         {
           "color": "#282961",
@@ -361,18 +298,32 @@
           "path": "c:\\Users\\gregt\\LocalCode\\Clients\\GooseCreekISD\\GooseCreekISD.code-workspace"
         },
         {
-          "color": "#4C1979",
-          "id": "tcucixgm86k5mm66h2q6",
+          "color": "#4683ca",
+          "id": "azuregovernance1jywyu2t8mnu7dtdy",
           "isGitRepo": true,
-          "name": "TCU",
-          "path": "c:\\Users\\gregt\\LocalCode\\Clients\\TCU\\TCU.code-workspace"
+          "name": "Azure Governance",
+          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\AzureGovernance\\AzureGovernance.code-workspace"
         },
         {
-          "color": "#410056",
-          "id": "laramaryjf77225ymquzr7xo",
+          "color": "#00b3e2",
+          "id": "infraterraformqz8iyjzhfmnhjdlpx",
           "isGitRepo": false,
-          "name": "Laramar",
-          "path": "c:\\Users\\gregt\\LocalCode\\Clients\\Laramar"
+          "name": "Infra-Terraform",
+          "path": "c:\\Users\\gregt\\LocalCode\\Quisitive\\Infra-Terraform\\Infra-Terraform.code-workspace"
+        },
+        {
+          "color": "#b2e8f6",
+          "id": "inframaindxulh4tchmq6zek2a",
+          "isGitRepo": true,
+          "name": "Infra-Main",
+          "path": "c:\\Users\\gregt\\LocalCode\\Quisitive\\Infra-Main\\Infra-Main.code-workspace"
+        },
+        {
+          "color": "#946200",
+          "id": "kopiusj6m2xs9gmsk1kopi",
+          "isGitRepo": true,
+          "name": "Kopius",
+          "path": "c:\\Users\\gregt\\LocalCode\\Clients\\Kopius-San-Bernadino\\Kopius-San-Bernadino.code-workspace"
         }
       ]
     },
@@ -393,6 +344,27 @@
           "isGitRepo": false,
           "name": "LinguaCircuit",
           "path": "c:\\Users\\gregt\\LocalCode\\Projects\\LinguaCircuit\\LinguaCircuit.code-workspace"
+        },
+        {
+          "color": "#7c3aed",
+          "id": "agentorchestratork5r9wd2xmsk1agor",
+          "isGitRepo": true,
+          "name": "AgentOrchestrator",
+          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\AgentOrchestrator\\AgentOrchestrator.code-workspace"
+        },
+        {
+          "color": "#5b7f2b",
+          "id": "homeremodelt8c4yb6pmsk1home",
+          "isGitRepo": true,
+          "name": "Home Remodel",
+          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\HomeRemodel\\HomeRemodel.code-workspace"
+        },
+        {
+          "color": "#be123c",
+          "id": "newsaggregatorv3h7qn5zmsk1news",
+          "isGitRepo": true,
+          "name": "News Aggregator",
+          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\NewsAggregator\\NewsAggregator.code-workspace"
         }
       ]
     },
