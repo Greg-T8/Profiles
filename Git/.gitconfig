@@ -17,6 +17,7 @@
 [core]
 	hooksPath = ~/.git-hooks
 	safecrlf = false
+	excludesFile = ~/OneDrive/Apps/Profiles/Git/.gitignore_global
 [alias]
 	st = status
 	co = commit

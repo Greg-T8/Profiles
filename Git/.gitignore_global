@@ -1,0 +1,8 @@
+# Global Git ignore: applies to every repository on this machine.
+# Loaded through core.excludesFile in Git/.gitconfig.
+
+# Claude Code personal settings
+**/.claude/settings.local.json
+
+# VS Code workspace files (personal editor settings)
+*.code-workspace
