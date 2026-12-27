@@ -172,39 +172,87 @@
       "id": "profiles2ce7zszmvmaipjlz7",
       "projects": [
         {
-          "color": "#026395",
+          "color": "#256b8b",
           "id": "profilesekzwdssqzmpwntozn",
           "isGitRepo": true,
           "name": "Profiles",
           "path": "c:\\Users\\gregt\\OneDrive\\Apps\\Profiles\\Profiles.code-workspace"
         },
         {
-          "color": "#1E90FF",
+          "color": "#475487",
           "id": "agenttoolkit4ymzfdlrtmm67907i",
           "isGitRepo": true,
           "name": "Agent-Toolkit",
           "path": "c:\\Users\\gregt\\LocalCode\\Agent-Toolkit\\Agent-Toolkit.code-workspace"
         },
         {
-          "color": "#863c3c",
+          "color": "#8a4141",
           "id": "kinesisadv360propzyl5z5ldmaiqdlui",
           "isGitRepo": true,
           "name": "KinesisAdv360Pro",
           "path": "c:\\Users\\gregt\\LocalCode\\Projects\\KinesisAdv360Pro\\KinesisAdv360Pro.code-workspace"
         },
         {
-          "color": "#E7CD8C",
+          "color": "#866626",
           "id": "sshuvtn5lsdumak0ocp9",
           "isGitRepo": false,
           "name": "SSH",
           "path": "c:/Users/gregt/OneDrive/Apps/ssh/ssh.code-workspace"
         },
         {
-          "color": "#e916a0",
+          "color": "#90466c",
           "id": "githubprofilehmhoxw6k5maiqd6ny",
           "isGitRepo": true,
           "name": "GitHub Profile",
-          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\GitHubProfile"
+          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\GitHubProfile\\GitHubProfile.code-workspace"
+        }
+      ]
+    },
+    {
+      "groupName": "Projects",
+      "id": "projectshb76ydg10mmaoptep",
+      "projects": [
+        {
+          "color": "#694f9b",
+          "id": "agentorchestratork5r9wd2xmsk1agor",
+          "isGitRepo": true,
+          "name": "AgentOrchestrator",
+          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\AgentOrchestrator\\AgentOrchestrator.code-workspace"
+        },
+        {
+          "color": "#5a7337",
+          "id": "homeremodelt8c4yb6pmsk1home",
+          "isGitRepo": true,
+          "name": "Home Remodel",
+          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\HomeRemodel\\HomeRemodel.code-workspace"
+        },
+        {
+          "color": "#20778c",
+          "id": "quisitivetemplatesxypt88f08mt8jgi1q",
+          "isGitRepo": true,
+          "name": "Deliverable Accelerator",
+          "path": "c:\\Users\\gregt\\OneDrive - Quisitive\\Deliverable_Accelerator\\deliverable-accelerator.code-workspace"
+        },
+        {
+          "color": "#973f51",
+          "id": "newsaggregatorv3h7qn5zmsk1news",
+          "isGitRepo": true,
+          "name": "News Aggregator",
+          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\NewsAggregator\\NewsAggregator.code-workspace"
+        },
+        {
+          "color": "#9e562d",
+          "id": "toolsn7c3vy5hrpmsj7tools",
+          "isGitRepo": true,
+          "name": "Tools",
+          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\Tools\\Tools.code-workspace"
+        },
+        {
+          "color": "#807227",
+          "id": "linguacircuitr1i3pvmxlmmyuk168",
+          "isGitRepo": false,
+          "name": "LinguaCircuit",
+          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\LinguaCircuit\\LinguaCircuit.code-workspace"
         }
       ]
     },
@@ -214,35 +262,35 @@
       "id": "projectsu85uk6mvamm66iem5",
       "projects": [
         {
-          "color": "#4683ca",
+          "color": "#3d6ea4",
           "id": "learningazurez7bjmeomkmm66rd4i",
           "isGitRepo": true,
           "name": "LearningAzure",
           "path": "c:\\Users\\gregt\\LocalCode\\Learning\\LearningAzure\\LearningAzure.code-workspace"
         },
         {
-          "color": "#ABA0D9",
+          "color": "#836298",
           "id": "alzcmuev0oltmrxf3yr1",
           "isGitRepo": true,
           "name": "ALZ",
           "path": "c:\\Users\\gregt\\LocalCode\\Lab\\ALZ\\ALZ.code-workspace"
         },
         {
-          "color": "#1ca5eb",
+          "color": "#2b6083",
           "id": "hypervoh8xrbq98mm6av71w",
           "isGitRepo": true,
           "name": "Hyper-V Lab",
           "path": "c:\\Users\\gregt\\LocalCode\\Projects\\Hyper-V\\Hyper-V.code-workspace"
         },
         {
-          "color": "#0f766e",
+          "color": "#1f7265",
           "id": "learningq4w8zt2mxkmsj7learn",
           "isGitRepo": true,
           "name": "Learning",
           "path": "c:\\Users\\gregt\\LocalCode\\Learning\\Learning\\Learning.code-workspace"
         },
         {
-          "color": "#4077ce",
+          "color": "#5b5b9a",
           "id": "azurenamingtool2j1lswib2mshcwsg2",
           "isGitRepo": true,
           "name": "Azure Naming Tool",
@@ -256,115 +304,46 @@
       "id": "clientsacck9xha7mm66b5q8",
       "projects": [
         {
-          "color": "#00b3e2",
-          "id": "quisitivetemplatesxypt88f08mt8jgi1q",
+          "color": "#845922",
+          "id": "kopiusj6m2xs9gmsk1kopi",
           "isGitRepo": true,
-          "name": "Deliverable Accelerator",
-          "path": "c:\\Users\\gregt\\OneDrive - Quisitive\\Deliverable_Accelerator\\deliverable-accelerator.code-workspace"
+          "name": "Kopius",
+          "path": "c:\\Users\\gregt\\LocalCode\\Clients\\Kopius-San-Bernadino\\Kopius-San-Bernadino.code-workspace"
         },
         {
-          "color": "#041C2C",
-          "id": "bart6dyuv0k58mscyxp05",
-          "isGitRepo": false,
-          "name": "BART",
-          "path": "c:\\Users\\gregt\\LocalCode\\Clients\\BART\\BART.code-workspace"
-        },
-        {
-          "color": "#00a3ad",
+          "color": "#267d81",
           "id": "austinenergyth44gg9mmmoa4d3ay",
           "isGitRepo": true,
           "name": "Austin Energy",
           "path": "c:\\Users\\gregt\\LocalCode\\Clients\\AustinEnergy\\AustinEnergy.code-workspace"
         },
         {
-          "color": "#2F5D3A",
-          "id": "bello8t3bzuwzmm66hlz1",
-          "isGitRepo": true,
-          "name": "Bell Lumber & Pole",
-          "path": "c:\\Users\\gregt\\LocalCode\\Clients\\Bell\\Client-Bell.code-workspace"
-        },
-        {
-          "color": "#1B51A3",
-          "id": "d4cijab7n1k3mplnhtzu",
-          "isGitRepo": true,
-          "name": "D4C",
-          "path": "c:\\Users\\gregt\\LocalCode\\Clients\\D4C\\D4C.code-workspace"
-        },
-        {
-          "color": "#282961",
+          "color": "#4e4583",
           "id": "gooselol5jgch9mm66i79i",
           "isGitRepo": true,
           "name": "Goose Creek ISD",
           "path": "c:\\Users\\gregt\\LocalCode\\Clients\\GooseCreekISD\\GooseCreekISD.code-workspace"
         },
         {
-          "color": "#4683ca",
-          "id": "azuregovernance1jywyu2t8mnu7dtdy",
-          "isGitRepo": true,
-          "name": "Azure Governance",
-          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\AzureGovernance\\AzureGovernance.code-workspace"
-        },
-        {
-          "color": "#00b3e2",
-          "id": "infraterraformqz8iyjzhfmnhjdlpx",
+          "color": "#244f69",
+          "id": "bart6dyuv0k58mscyxp05",
           "isGitRepo": false,
-          "name": "Infra-Terraform",
-          "path": "c:\\Users\\gregt\\LocalCode\\Quisitive\\Infra-Terraform\\Infra-Terraform.code-workspace"
+          "name": "BART",
+          "path": "c:\\Users\\gregt\\LocalCode\\Clients\\BART\\BART.code-workspace"
         },
         {
-          "color": "#b2e8f6",
-          "id": "inframaindxulh4tchmq6zek2a",
+          "color": "#346841",
+          "id": "bello8t3bzuwzmm66hlz1",
           "isGitRepo": true,
-          "name": "Infra-Main",
-          "path": "c:\\Users\\gregt\\LocalCode\\Quisitive\\Infra-Main\\Infra-Main.code-workspace"
+          "name": "Bell Lumber & Pole",
+          "path": "c:\\Users\\gregt\\LocalCode\\Clients\\Bell\\Client-Bell.code-workspace"
         },
         {
-          "color": "#946200",
-          "id": "kopiusj6m2xs9gmsk1kopi",
+          "color": "#3a62a4",
+          "id": "d4cijab7n1k3mplnhtzu",
           "isGitRepo": true,
-          "name": "Kopius",
-          "path": "c:\\Users\\gregt\\LocalCode\\Clients\\Kopius-San-Bernadino\\Kopius-San-Bernadino.code-workspace"
-        }
-      ]
-    },
-    {
-      "groupName": "Projects",
-      "id": "projectshb76ydg10mmaoptep",
-      "projects": [
-        {
-          "color": "#c2560c",
-          "id": "toolsn7c3vy5hrpmsj7tools",
-          "isGitRepo": true,
-          "name": "Tools",
-          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\Tools\\Tools.code-workspace"
-        },
-        {
-          "color": "#F8DD5C",
-          "id": "linguacircuitr1i3pvmxlmmyuk168",
-          "isGitRepo": false,
-          "name": "LinguaCircuit",
-          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\LinguaCircuit\\LinguaCircuit.code-workspace"
-        },
-        {
-          "color": "#7c3aed",
-          "id": "agentorchestratork5r9wd2xmsk1agor",
-          "isGitRepo": true,
-          "name": "AgentOrchestrator",
-          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\AgentOrchestrator\\AgentOrchestrator.code-workspace"
-        },
-        {
-          "color": "#5b7f2b",
-          "id": "homeremodelt8c4yb6pmsk1home",
-          "isGitRepo": true,
-          "name": "Home Remodel",
-          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\HomeRemodel\\HomeRemodel.code-workspace"
-        },
-        {
-          "color": "#be123c",
-          "id": "newsaggregatorv3h7qn5zmsk1news",
-          "isGitRepo": true,
-          "name": "News Aggregator",
-          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\NewsAggregator\\NewsAggregator.code-workspace"
+          "name": "D4C",
+          "path": "c:\\Users\\gregt\\LocalCode\\Clients\\D4C\\D4C.code-workspace"
         }
       ]
     },
@@ -373,7 +352,7 @@
       "id": "booksgecbiog44mr6cor7k",
       "projects": [
         {
-          "color": "#B7410E",
+          "color": "#914330",
           "id": "handsonllms83cxmnyx3mr6cuybz",
           "isGitRepo": true,
           "name": "Hands-On LLMs",
