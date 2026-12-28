@@ -1,6 +1,6 @@
 # Profiles
 
-Profiles contains configuration files for development tools and command-line environments. Use the quick bootstrap commands to install the PowerShell or Linux profile, or follow the manual setup instructions to configure individual tools.
+This is where I keep the profiles and configuration files for the tools I use every day, so I can set up a new machine quickly. If I only need my PowerShell or Linux profile, I run one of the quick setup commands. For everything else, I follow the manual setup steps, one tool at a time. You're welcome to use any of it for your own setup.
 
 ## Quick setup
 
@@ -15,7 +15,7 @@ irm https://raw.githubusercontent.com/Greg-T8/Profiles/main/PowerShell/RemotePro
 
 ### Linux
 
-The Linux setup targets APT-based distributions such as Debian and Ubuntu, including remote virtual machines and containers. Run the command as the user whose profile you want to configure. The installer uses `sudo` for package installation when needed.
+The Linux setup is for APT-based distributions such as Debian and Ubuntu, including remote virtual machines and containers. Run the command as the user whose profile you want to configure. The installer uses `sudo` for package installation when needed.
 
 To install the Linux profile, run:
 
@@ -34,13 +34,11 @@ curl -fsSL https://raw.githubusercontent.com/Greg-T8/Profiles/main/Linux/bootstr
 
 ## Manual setup
 
-Use these instructions to install or customize individual configurations.
-
 ### Linux
 
 #### Run the Linux setup script
 
-The `init-linux.sh` script installs command-line tools and downloads the Bash, Vim, and Readline configuration files. It supports `apt-get`, `yum`, `zypper`, and `apk`. Its package list is geared toward APT-based systems.
+The `init-linux.sh` script installs command-line tools and downloads the Bash, Vim, and Readline configuration files. It supports `apt-get`, `yum`, `zypper`, and `apk`. Its package list uses APT package names.
 
 To run the script from a local clone:
 
@@ -52,7 +50,7 @@ chmod +x init-linux.sh
 ./init-linux.sh
 ```
 
-The script installs `curl`, `wget`, `vim`, `less`, `procps`, and `fzf`. It backs up existing configuration files before downloading replacements and configures Bash with vi mode and a custom prompt.
+The script installs `curl`, `wget`, `vim`, `less`, `procps`, and `fzf`. It backs up existing configuration files before it downloads replacements. The Bash configuration turns on vi mode and sets a custom prompt.
 
 #### Configure Vim
 
@@ -63,7 +61,7 @@ To link the Vim configuration into your home directory, run:
 ln -s ~/path/to/Profiles/Linux/.vimrc ~/.vimrc
 ```
 
-The Vim configuration includes vi mode with cursor shape changes, absolute and relative line numbers, an 80-character color column, the Desert color scheme, Space leader mappings, and line-break indicators with wrapping disabled.
+The Vim configuration changes the cursor shape by mode and shows absolute and relative line numbers. It uses the Desert color scheme and marks column 80. The leader key is Space. Line wrapping is off, and line-break indicators are on.
 
 #### Configure Zsh
 
@@ -75,7 +73,7 @@ ln -s ~/path/to/Profiles/Linux/.zshrc ~/.zshrc
 source ~/.zshrc
 ```
 
-The Zsh configuration includes vi mode with cursor feedback, history substring search, Git branch information in the prompt, a two-line prompt, enhanced tab completion, and Up/Down history search.
+The Zsh configuration turns on vi mode and changes the cursor shape by mode. The two-line prompt shows the Git branch. Tab completion opens a selection menu and ignores case. History search works by substring and with the Up and Down keys.
 
 To add the optional history substring search plugin, run:
 
@@ -93,13 +91,13 @@ To link the Neovim configuration, run:
 ln -s ~/path/to/Profiles/Neovim ~/.config/nvim
 ```
 
-The configuration uses Lazy.nvim and includes separate settings for Neovim and VSCode Neovim, plus Lualine, Neo-tree, and Vim-move.
+The configuration manages plugins with Lazy.nvim, including Lualine, Neo-tree, and Vim-move. Neovim and VSCode Neovim have separate settings.
 
 ### PowerShell
 
 #### Install the PowerShell profile
 
-The `Install-RemoteProfile.ps1` script installs the profile and its supporting files. To clone the repository and run the installer, use:
+The `Install-RemoteProfile.ps1` script installs the profile and its supporting files. To clone the repository and run the installer, run:
 
 ```powershell
 # Clone the repository and run the PowerShell profile installer.
@@ -110,7 +108,7 @@ cd "$env:OneDrive\Apps\Profiles\PowerShell"
 
 You can also use the bootstrap command in [Quick setup](#quick-setup).
 
-The installer configures the PowerShell profile entry point, profile directory structure, PSReadLine vi mode, and a custom prompt with Git integration.
+The installer creates the profile directories and the profile entry point. The installed profile turns on PSReadLine vi mode and sets a custom prompt that shows Git status.
 
 #### Link the profile manually
 
@@ -121,7 +119,7 @@ To link the profile script to the current user's all-hosts profile path, run:
 New-Item -ItemType SymbolicLink -Path $PROFILE.CurrentUserAllHosts -Target "C:\path\to\Profiles\PowerShell\Profile\profile.ps1"
 ```
 
-The PowerShell configuration includes a two-line prompt with Posh-Git, vi mode with cursor shape changes, helper functions and aliases for Docker and Terraform, PSScriptAnalyzer settings, and work configuration support.
+The PowerShell configuration has a two-line prompt that uses Posh-Git, and a vi mode that changes the cursor shape by mode. It defines helper functions and aliases for tools such as Docker and Terraform. It also includes PSScriptAnalyzer settings and loads a work configuration file if one exists.
 
 ### Visual Studio Code
 
