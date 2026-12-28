@@ -2,8 +2,9 @@
 # Description   : Provide custom interactive PowerShell profile functions.
 # Context       : Personal cross-host PowerShell profile.
 # Author        : Greg Tate & coding agent
-# Last Modified : 2026-12-19
+# Last Modified : 2026-12-28
 # Revision History:
+#   2026-12-28 - Let the File History wait command start when recent events have no protected time.
 #   2026-12-19 - Add Claude Code general-workspace launcher.
 #   2026-12-19 - Add Process Explorer settings backup command.
 #   2026-12-19 - Add manual File History backup and progress monitoring commands.
@@ -49,11 +50,17 @@ function ConvertFrom-FHProtectedTime {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
+        [AllowEmptyString()]
         [string]$Value
     )
 
     # Strip invisible format characters before parsing the event timestamp.
     $cleanValue = $Value -replace '\p{Cf}', ''
+
+    # Events written while a backup is starting or unfinished have no protected time.
+    if ([string]::IsNullOrWhiteSpace($cleanValue)) {
+        return [datetime]::MinValue
+    }
 
     return [datetime]::Parse(
         $cleanValue.Trim(),
@@ -95,12 +102,17 @@ function Wait-FileHistoryBackup {
     $logName = 'Microsoft-Windows-FileHistory-Core/WHC'
     $startTime = Get-Date
     $deadline = $startTime.AddMinutes($TimeoutMinutes)
-    $baseline = Get-WinEvent -FilterHashtable @{
+    $recent = @(Get-WinEvent -FilterHashtable @{
         LogName = $logName
         Id      = 100
-    } -MaxEvents 1 -ErrorAction Stop
-    $baselineProtected = ConvertFrom-FHProtectedTime $baseline.Properties[1].Value
-    $baselineRecordId = $baseline.RecordId
+    } -MaxEvents 100 -ErrorAction Stop)
+    $baselineRecordId = $recent[0].RecordId
+
+    # Use the latest known protected time, because the newest events may not have one.
+    $baselineProtected = $recent |
+        ForEach-Object { ConvertFrom-FHProtectedTime $_.Properties[1].Value } |
+        Sort-Object -Descending |
+        Select-Object -First 1
 
     Write-Host "`nFile History Backup Monitor" -ForegroundColor Cyan
     Write-Host '---------------------------'
