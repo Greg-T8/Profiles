@@ -2,8 +2,9 @@
 # Description   : Configure profile aliases and Git shortcuts.
 # Context       : Personal PowerShell profile feature initialization.
 # Author        : Greg Tate, with help from a coding agent
-# Last Modified : 2026-12-21
+# Last Modified : 2026-12-28
 # Revision History:
+#   2026-12-28 - Add the cmtraceopen alias for the CMTrace Open log viewer.
 #   2026-12-21 - Add the gila alias and -Email switch to show committer email in the Git log.
 #   2026-12-19 - Add aliases for manually starting and monitoring File History backups.
 #   2026-12-13 - Rename the File History status alias to cfh.
@@ -52,7 +53,7 @@
 # ghel = Show-GhFailedRunLog         adel = Show-AdoFailedRunLog
 # dex = DockerExec                   dil = DockerImageList
 # dcl = DockerContainerList          regctl = RegCtlCmd
-# sa = skills-atlas
+# sa = skills-atlas                  cmtraceopen = CMTrace Open
 
 # Keep one pool of copyable Git examples for automatic and on-demand tips.
 $script:ProfileGitSessionTips = @(
@@ -154,6 +155,7 @@ Write-ProfileTime ('After first alias (Utility loaded: {0})' -f [bool](Get-Modul
 . $script:ProfileAliasWriter -ProfileAliasName he -ProfileAliasValue herdr
 . $script:ProfileAliasWriter -ProfileAliasName nv -ProfileAliasValue nvim -ProfileAliasOptions AllScope -ProfileAliasForce
 . $script:ProfileAliasWriter -ProfileAliasName sa -ProfileAliasValue skills-atlas
+. $script:ProfileAliasWriter -ProfileAliasName cmtraceopen -ProfileAliasValue "$env:ProgramFiles\CMTrace Open\cmtrace-open.exe"
 
 
 # Git aliases
