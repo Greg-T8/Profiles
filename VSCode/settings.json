@@ -120,7 +120,7 @@
   "chat.agentHost.githubMcpServer.enabled": false, // Disabled due to Codex "MCP authentication required" message.
   "chat.agentSessions.showExternal": "recent",
   "chat.agentSkillsLocations": {
-    "~/LocalCode/Agent-Toolkit/skills": true
+    "~/LocalCode/Projects/Agent-Toolkit/skills": true
   },
   "chat.agentsWindowBanner.enabled": false,
   "chat.checkpoints.enabled": true,
@@ -128,7 +128,7 @@
   "chat.editor.codex.preferAgentHost": true,
   "chat.instructionsFilesLocations": {
     "~/.copilot/instructions": true,
-    "~/LocalCode/Agent-Toolkit/instructions": true
+    "~/LocalCode/Projects/Agent-Toolkit/instructions": true
   },
   "chat.mcp.gallery.enabled": true,
   "chat.notifyWindowOnResponseReceived": "off",
@@ -183,7 +183,7 @@
           "id": "agenttoolkit4ymzfdlrtmm67907i",
           "isGitRepo": true,
           "name": "Agent-Toolkit",
-          "path": "c:\\Users\\gregt\\LocalCode\\Agent-Toolkit\\Agent-Toolkit.code-workspace"
+          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\Agent-Toolkit\\Agent-Toolkit.code-workspace"
         },
         {
           "color": "#8a4141",
@@ -220,13 +220,6 @@
           "path": "c:\\Users\\gregt\\LocalCode\\Projects\\AgentOrchestrator\\AgentOrchestrator.code-workspace"
         },
         {
-          "color": "#5a7337",
-          "id": "homeremodelt8c4yb6pmsk1home",
-          "isGitRepo": true,
-          "name": "Home Remodel",
-          "path": "c:\\Users\\gregt\\LocalCode\\Projects\\HomeRemodel\\HomeRemodel.code-workspace"
-        },
-        {
           "color": "#20778c",
           "id": "quisitivetemplatesxypt88f08mt8jgi1q",
           "isGitRepo": true,
@@ -253,6 +246,34 @@
           "isGitRepo": false,
           "name": "LinguaCircuit",
           "path": "c:\\Users\\gregt\\LocalCode\\Projects\\LinguaCircuit\\LinguaCircuit.code-workspace"
+        }
+      ]
+    },
+    {
+      "collapsed": false,
+      "groupName": "Personal",
+      "id": "personalk4t8wz2nmsq1pers",
+      "projects": [
+        {
+          "color": "#5a7337",
+          "id": "homeremodelt8c4yb6pmsk1home",
+          "isGitRepo": true,
+          "name": "Home Remodel",
+          "path": "c:\\Users\\gregt\\LocalCode\\Personal\\HomeRemodel\\HomeRemodel.code-workspace"
+        },
+        {
+          "color": "#2f6f8f",
+          "id": "careerp6v3xm9qmsq1care",
+          "isGitRepo": true,
+          "name": "Career",
+          "path": "c:\\Users\\gregt\\LocalCode\\Personal\\Career\\Career.code-workspace"
+        },
+        {
+          "color": "#7a5c2e",
+          "id": "financeb2y7rk5tmsq1fina",
+          "isGitRepo": true,
+          "name": "Finance",
+          "path": "c:\\Users\\gregt\\LocalCode\\Personal\\Finance\\Finance.code-workspace"
         }
       ]
     },

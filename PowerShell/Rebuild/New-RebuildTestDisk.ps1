@@ -18,8 +18,9 @@
 
 .NOTES
     Program: New-RebuildTestDisk.ps1
-    Last Modified: 2026-12-24
+    Last Modified: 2026-12-28
     Revision History:
+        2026-12-28 - Update the Agent-Toolkit path
         2026-12-24 - Initial version
 #>
 
@@ -48,7 +49,7 @@ $OneDriveFolders = @('Apps\Profiles', 'Apps\Rebuild', 'Apps\PowerShell', 'Tools\
 
 # Backup items to copy, relative to the backup folder
 $BackupItems = @(
-    'LocalCode\Agent-Toolkit'
+    'LocalCode\Projects\Agent-Toolkit'
     'LocalCode\Projects\HWiNFO\bin'
     'Profile\.agents'
     'Profile\.config\herdr-app'
