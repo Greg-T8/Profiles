@@ -2,8 +2,9 @@
 # Description   : Initialize optional Herdr client integration.
 # Context       : Personal PowerShell profile feature initialization.
 # Author        : Greg Tate & coding agent
-# Last Modified : 2026-11-21
+# Last Modified : 2026-12-28
 # Revision History:
+#   2026-12-28 - Update the trusted ALZ project path.
 #   2026-11-21 - Centralize the Windows Terminal profile ID gate here.
 #   2026-11-21 - Move the Preview profile ID to the configuration section.
 #   2026-11-21 - Limit automatic attachment to the Preview PowerShell profile.
@@ -284,7 +285,7 @@ if ($env:WT_PROFILE_ID -eq $herdrPreviewProfileId -and
             }
 
             # Check the trusted root using case-insensitive directory boundaries.
-            $root = [IO.Path]::GetFullPath((Join-Path $env:USERPROFILE 'LocalCode/Lab/ALZ')).TrimEnd('\', '/')
+            $root = [IO.Path]::GetFullPath((Join-Path $env:USERPROFILE 'LocalCode/Learning/ALZ-Lab/ALZ')).TrimEnd('\', '/')
             $current = [IO.Path]::GetFullPath((Get-Location).ProviderPath).TrimEnd('\', '/')
             if (-not $current.Equals($root, [StringComparison]::OrdinalIgnoreCase) -and
                 -not $current.StartsWith($root + '\', [StringComparison]::OrdinalIgnoreCase)) {
