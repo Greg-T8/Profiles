@@ -26,8 +26,9 @@
     Greg Tate & coding agent
 
 .NOTES
-    Last Modified: 2026-12-25
+    Last Modified: 2026-12-28
     Revision History:
+        2026-12-28 - Write the log in CMTrace format so CMTrace Open shows it in columns.
         2026-12-25 - Initial version
 #>
 
@@ -49,6 +50,9 @@ $CapturePath = Join-Path $StateRoot 'screen-capture.csv'
 $TaskPath    = '\Custom Tasks\'
 $TaskName    = 'Record PC Usage'
 $Category    = 'Processor Information', 'Memory', 'PhysicalDisk', 'GPU Engine', 'GPU Adapter Memory', 'GPU Process Memory', 'Process V2'
+
+# Load the shared CMTrace log writer.
+. (Join-Path $PSScriptRoot 'CMTraceLog.ps1')
 
 $Main = {
     . $Helpers
@@ -327,7 +331,7 @@ namespace UsageRecorder {
 
     # Append a timestamped line to the log.
     function Write-RecorderLog([string]$Message) {
-        '{0:o} {1}' -f (Get-Date), $Message | Add-Content -LiteralPath $LogPath -Encoding utf8
+        Write-CMTraceLog -Message $Message -Path $LogPath -Component 'Usage recorder'
     }
 
     # Append rows to this month's file.

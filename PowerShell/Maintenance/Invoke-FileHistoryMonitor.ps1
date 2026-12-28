@@ -25,6 +25,7 @@
 .NOTES
     Last Modified: 2026-12-28
     Revision History:
+        2026-12-28 - Write the log in CMTrace format so CMTrace Open shows it in columns.
         2026-12-28 - Add an Open alert log button to every toast.
         2026-12-21 - Record C: USN journal position per canary write to test the journal-wrap hypothesis.
         2026-12-19 - Move state folder to _FileHistoryMonitor.
@@ -58,6 +59,9 @@ $TaskName      = 'Monitor File History'
 $HeartbeatTask = 'Monitor File History Heartbeat'
 $HazardTask    = 'Monitor File History Hazards'
 $SuggestedFix  = 'Suggested first response: run wfh once (manual File History pass, about 5 minutes).'
+
+# Load the shared CMTrace log writer.
+. (Join-Path $PSScriptRoot 'CMTraceLog.ps1')
 
 $Main = {
     . $Helpers
@@ -434,8 +438,14 @@ $Helpers = {
         $State | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $StatePath -Encoding utf8
         [pscustomobject]@{ TimestampUtc = $NowUtc.ToString('o'); Checks = $Checks } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $StatusPath -Encoding utf8
 
-        $problems = $Checks | Where-Object State -notin 'Healthy' | ForEach-Object { '{0}={1}: {2}' -f $_.Name, $_.State, $_.Message }
-        '{0:o} {1}' -f $NowUtc, $(if ($problems) { $problems -join ' | ' } else { 'All checks healthy.' }) | Add-Content -LiteralPath $LogPath -Encoding utf8
+        # Log one record per check that needs attention, named after the check, or one line when all is well.
+        $time     = [DateTimeOffset]$NowUtc.ToLocalTime()
+        $problems = @($Checks | Where-Object State -ne 'Healthy')
+        foreach ($check in $problems) {
+            $severity = if ($check.State -eq 'Critical') { 'Error' } elseif ($check.State -eq 'Warning') { 'Warning' } else { 'Information' }
+            Write-CMTraceLog -Message "$($check.State): $($check.Message)" -Path $LogPath -Component $check.Name -Severity $severity -Time $time
+        }
+        if (-not $problems.Count) { Write-CMTraceLog -Message 'All checks healthy.' -Path $LogPath -Component 'File History' -Time $time }
     }
 
     # Apply alert deduplication and send one combined toast for the run.

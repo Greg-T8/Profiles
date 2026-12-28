@@ -77,8 +77,9 @@
     Greg Tate & coding agent
 
 .NOTES
-    Last Modified: 2026-12-22
+    Last Modified: 2026-12-28
     Revision History:
+        2026-12-28 - Write the log in CMTrace format so CMTrace Open shows it in columns.
         2026-12-22 - Upgrade user-scope portable packages through an unelevated on-demand task (WinGet 1.30 rejects them when elevated).
         2026-12-22 - Wait up to 30 seconds for the installed version to change, because some installers finish after WinGet returns.
         2026-12-23 - Wait for the old program instance to exit before deciding to restart it; installers such as Squirrel return before they close it.
@@ -157,6 +158,9 @@ $InvokeScriptName = 'Invoke-WingetUpdates.ps1'
 $TaskArguments = ''
 $RegisterTask = $Register.IsPresent
 $UnregisterTask = $Unregister.IsPresent
+# Load the shared CMTrace log writer.
+. (Join-Path $PSScriptRoot 'CMTraceLog.ps1')
+
 $Main = {
     . $Helpers
 
@@ -467,12 +471,12 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
 
                 # Suppress only timestamps within the cooldown window, not future clock values.
                 if ($hoursSinceLastToast -ge 0 -and $hoursSinceLastToast -lt 24) {
-                    "WinGet failure toast suppressed; previous toast was displayed at $($lastToastUtc.ToString('o'))." | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
+                    "WinGet failure toast suppressed; previous toast was displayed at $($lastToastUtc.ToString('o'))." | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
                     return $false
                 }
             }
             catch {
-                "WinGet failure toast suppression state could not be read; notification will be attempted. Reason=$($_.Exception.Message)" | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
+                "WinGet failure toast suppression state could not be read; notification will be attempted. Reason=$($_.Exception.Message)" | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
             }
         }
 
@@ -498,12 +502,12 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
             $toastShown = Show-WinGetFailureNotification @toastParameters
 
             if (-not $toastShown) {
-                "WinGet failure toast was not displayed. Reason=$failureReason" | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
+                "WinGet failure toast was not displayed. Reason=$failureReason" | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
                 return $false
             }
         }
         catch {
-            "WinGet failure toast delivery failed. Reason=$($_.Exception.Message)" | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
+            "WinGet failure toast delivery failed. Reason=$($_.Exception.Message)" | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
             return $false
         }
 
@@ -520,11 +524,11 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
                 } | ConvertTo-Json | Set-Content -LiteralPath $WinGetToastStatePath -Encoding UTF8
             }
             catch {
-                "WinGet failure toast was displayed, but suppression state could not be saved. Reason=$($_.Exception.Message)" | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
+                "WinGet failure toast was displayed, but suppression state could not be saved. Reason=$($_.Exception.Message)" | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
             }
         }
 
-        'WinGet failure toast displayed.' | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
+        'WinGet failure toast displayed.' | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
         return $true
     }
 
@@ -535,7 +539,7 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
             [string]$WinGetLogPath
         )
 
-        'WinGet toast test started; WinGet package operations were skipped.' | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
+        'WinGet toast test started; WinGet package operations were skipped.' | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
         $toastParameters = @{
             FailureSummary = 'Manual toast test; no WinGet operation was attempted.'
             WinGetLogPath  = $WinGetLogPath
@@ -548,7 +552,7 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
             throw 'The WinGet toast test did not display a notification.'
         }
 
-        'WinGet toast test completed.' | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
+        'WinGet toast test completed.' | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
     }
 
     function Get-WinGetClientPinState {
@@ -676,8 +680,7 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
         $expectedVersion = '{0}.0' -f $WinGetClientConfig.RequiredVersion
         if ($package -and "$($package.Version)" -eq $expectedVersion) {
             "WinGet utility already uses required version $expectedVersion." |
-                Tee-Object -FilePath $WinGetLogPath -Append |
-                Out-Null
+                Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
             return
         }
 
@@ -687,8 +690,7 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
         }
 
         "Installing WinGet utility version $expectedVersion." |
-            Tee-Object -FilePath $WinGetLogPath -Append |
-            Out-Null
+            Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
         $wingetArguments = @(
             'install'
             '--id'
@@ -705,13 +707,11 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
         )
         $installOutput = & $wingetCommand.Source @wingetArguments 2>&1
         $installOutput |
-            Tee-Object -FilePath $WinGetLogPath -Append |
-            Out-Null
+            Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
 
         if ($LASTEXITCODE -ne 0) {
             "WinGet utility installation returned exit code $LASTEXITCODE; using the verified bundle fallback." |
-                Tee-Object -FilePath $WinGetLogPath -Append |
-                Out-Null
+                Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
             Install-RequiredWinGetUtilityFromBundle -WinGetLogPath $WinGetLogPath
         }
 
@@ -738,8 +738,7 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
         $currentPackage = Get-InstalledWinGetUtility
         $currentVersion = if ($currentPackage) { "$($currentPackage.Version)" } else { 'not installed' }
         "Replacing App Installer $currentVersion with the verified 1.29.280.0 bundle." |
-            Tee-Object -FilePath $WinGetLogPath -Append |
-            Out-Null
+            Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
         Add-AppxPackage `
             -Path $bundlePath `
             -ForceTargetApplicationShutdown `
@@ -761,8 +760,7 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
 
         if (-not $installedModule) {
             "Installing PowerShell module $($WinGetClientConfig.ModuleName) $requiredVersion." |
-                Tee-Object -FilePath $WinGetLogPath -Append |
-                Out-Null
+                Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
             Install-Module `
                 -Name $WinGetClientConfig.ModuleName `
                 -RequiredVersion $WinGetClientConfig.RequiredVersion `
@@ -795,8 +793,7 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
         # Remove other CurrentUser client releases so implicit module discovery cannot select the regression.
         foreach ($module in $unwantedModules) {
             "Removing PowerShell module $($WinGetClientConfig.ModuleName) $($module.Version)." |
-                Tee-Object -FilePath $WinGetLogPath -Append |
-                Out-Null
+                Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
             Uninstall-Module `
                 -Name $WinGetClientConfig.ModuleName `
                 -RequiredVersion $module.Version `
@@ -851,8 +848,7 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
         )
         $pinOutput = & $wingetCommand.Source @addArguments 2>&1
         $pinOutput |
-            Tee-Object -FilePath $WinGetLogPath -Append |
-            Out-Null
+            Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
         if ($LASTEXITCODE -ne 0) {
             throw "WinGet utility pinning failed with exit code $LASTEXITCODE."
         }
@@ -875,16 +871,14 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
 
         # Establish both client-version controls before package maintenance starts.
         "Applying WinGet client pin $($WinGetClientConfig.RequiredVersion)." |
-            Tee-Object -FilePath $WinGetLogPath -Append |
-            Out-Null
+            Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
         Install-RequiredWinGetUtility -WinGetLogPath $WinGetLogPath
         Install-RequiredWinGetClientModule -WinGetLogPath $WinGetLogPath
         Add-WinGetUtilityPin -WinGetLogPath $WinGetLogPath
         Set-WinGetClientPinState -PinEnabled $true
         Set-MaintenanceClientPinCatalogEntry -PinEnabled $true
         "WinGet client pin $($WinGetClientConfig.RequiredVersion) is active." |
-            Tee-Object -FilePath $WinGetLogPath -Append |
-            Out-Null
+            Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
     }
 
     function Remove-WinGetClientPin {
@@ -901,8 +895,7 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
 
         $removeOutput = & $wingetCommand.Source pin remove --id $WinGetClientConfig.PackageId --exact --disable-interactivity 2>&1
         $removeOutput |
-            Tee-Object -FilePath $WinGetLogPath -Append |
-            Out-Null
+            Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
         if ($LASTEXITCODE -ne 0 -and "$removeOutput" -notmatch 'No pins found') {
             throw "WinGet utility unpinning failed with exit code $LASTEXITCODE."
         }
@@ -910,8 +903,7 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
         Set-WinGetClientPinState -PinEnabled $false
         Set-MaintenanceClientPinCatalogEntry -PinEnabled $false
         'WinGet client pins are removed; the next module maintenance run may update Microsoft.WinGet.Client.' |
-            Tee-Object -FilePath $WinGetLogPath -Append |
-            Out-Null
+            Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
     }
 
     # Find a package's install folder from its uninstall registry entry; returns $null when it cannot be determined.
@@ -1101,7 +1093,7 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
 
                 # Leave a program alone when the upgrade never closed it, since it is still running.
                 if ($oldIsRunning) {
-                    "Restart skipped: $($item.Name) was still running the old version $CloseTimeoutSeconds seconds after the upgrade." | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
+                    "Restart skipped: $($item.Name) was still running the old version $CloseTimeoutSeconds seconds after the upgrade." | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
                     continue
                 }
 
@@ -1119,20 +1111,20 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
 
                 # Skip the launch when a new instance is already up, or when its launcher no longer exists.
                 if ($newIsRunning) {
-                    "Restart not needed: $($item.Name) was restarted by its installer." | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
+                    "Restart not needed: $($item.Name) was restarted by its installer." | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
                     continue
                 }
 
                 if (-not (Test-Path -LiteralPath $item.LaunchPath -PathType Leaf)) {
-                    "Restart skipped: $($item.LaunchPath) was not found after the upgrade." | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
+                    "Restart skipped: $($item.LaunchPath) was not found after the upgrade." | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
                     continue
                 }
 
                 Start-ProgramUnelevated -Path $item.LaunchPath
-                "Restarted $($item.Name) after the upgrade: $($item.LaunchPath)" | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
+                "Restarted $($item.Name) after the upgrade: $($item.LaunchPath)" | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
             }
             catch {
-                "Restart failed for $($item.Name): $($_.Exception.Message)" | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
+                "Restart failed for $($item.Name): $($_.Exception.Message)" | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
             }
         }
     }
@@ -1323,8 +1315,7 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
                 Set-Content -LiteralPath $UserScopeConfig.RequestPath -Encoding UTF8 -ErrorAction Stop
 
             "Handing user-scope portable packages to the unelevated task: $($packageIds -join ', ')" |
-                Tee-Object -FilePath $WinGetLogPath -Append |
-                Out-Null
+                Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
             Start-ScheduledTask -TaskPath $UserScopeConfig.TaskPath -TaskName $UserScopeConfig.TaskName -ErrorAction Stop
 
             # Wait for the worker to publish results, or for its task to end without doing so.
@@ -1393,8 +1384,8 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
 
         # Write a run header for this WinGet update pass.
         $runHeader = "`n===== WinGet update started: $(Get-Date -Format s) ====="
-        $runHeader | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
-        'Scope: All installed WinGet packages' | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
+        $runHeader | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
+        'Scope: All installed WinGet packages' | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
 
         # Enforce the temporary client pin before attempting any package discovery or update.
             $originalProgressPreference = $ProgressPreference
@@ -1462,8 +1453,8 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
 
                 # Exit cleanly when there are no upgrades to apply.
                 if (-not $availableUpdates) {
-                    "Summary: $installedPackageCount packages checked, 0 updated, $($skippedPackageLines.Count) skipped." | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
-                    "===== WinGet update completed: $(Get-Date -Format s) =====" | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
+                    "Summary: $installedPackageCount packages checked, 0 updated, $($skippedPackageLines.Count) skipped." | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
+                    "===== WinGet update completed: $(Get-Date -Format s) =====" | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
                     return $false
                 }
 
@@ -1503,24 +1494,24 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
                 }
 
                 # Write compact summary and grouped package result lines.
-                "Summary: $installedPackageCount packages checked, $successfulUpdates updated, $($skippedPackageLines.Count) skipped." | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
+                "Summary: $installedPackageCount packages checked, $successfulUpdates updated, $($skippedPackageLines.Count) skipped." | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
 
                 # Record individual failures so the controller can report partial results.
-                $skippedPackageLines | Where-Object { $_ -match '\(error:' } | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
+                $skippedPackageLines | Where-Object { $_ -match '\(error:' } | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
 
                 if ($updatedPackageLines.Count -gt 0) {
-                    'Updated packages:' | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
-                    $updatedPackageLines | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
+                    'Updated packages:' | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
+                    $updatedPackageLines | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
                 }
 
-                "===== WinGet update completed: $(Get-Date -Format s) =====" | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
+                "===== WinGet update completed: $(Get-Date -Format s) =====" | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
                 return ($successfulUpdates -gt 0)
             }
             catch {
                 $failureSummary = $_.Exception.Message
-                "WinGet module update failed: $failureSummary" | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
+                "WinGet module update failed: $failureSummary" | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
                 Show-WinGetFailureToast -FailureSummary $failureSummary -WinGetLogPath $WinGetLogPath | Out-Null
-                "===== WinGet update completed: $(Get-Date -Format s) =====" | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
+                "===== WinGet update completed: $(Get-Date -Format s) =====" | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
                 return $false
             }
             finally {
@@ -1528,9 +1519,9 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
             }
 
         $failureSummary = 'Microsoft.WinGet.Client module was not found.'
-        $failureSummary | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
+        $failureSummary | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
         Show-WinGetFailureToast -FailureSummary $failureSummary -WinGetLogPath $WinGetLogPath | Out-Null
-        "===== WinGet update completed: $(Get-Date -Format s) =====" | Tee-Object -FilePath $WinGetLogPath -Append | Out-Null
+        "===== WinGet update completed: $(Get-Date -Format s) =====" | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
         return $false
     }
 

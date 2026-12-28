@@ -5,10 +5,13 @@
 .DESCRIPTION
     Updates global npm packages, compares before-and-after versions, and opens an
     indexed maintenance log. Then updates the global agent skills managed by the
-    skills CLI (for example, mattpocock/skills): updates existing skills, installs
-    newly published ones (discover), and removes skills deleted upstream (prune),
-    logging each skill that was added, updated, or pruned. Register or unregister the current user's Windows logon task with the
-    supplied switches.
+    skills CLI: updates every installed skill, installs skills not yet installed
+    (discover) only from the repositories listed under discoverSources in
+    Invoke-NodePackageUpdates.json, and removes skills deleted upstream (prune),
+    logging each skill that was added, updated, or pruned. A skill installed from
+    an unlisted repository is updated on its own, without the rest of that
+    repository. Register or unregister the current user's Windows logon task with
+    the supplied switches.
 
 .CONTEXT
     Windows logon maintenance automation.
@@ -17,8 +20,10 @@
     Greg Tate & coding agent
 
 .NOTES
-    Last Modified: 2026-12-22
+    Last Modified: 2026-12-28
     Revision History:
+        2026-12-28 - Write the log in CMTrace format so CMTrace Open shows it in columns.
+        2026-12-28 - Discover new skills only from the repositories listed in Invoke-NodePackageUpdates.json.
         2026-12-22 - Discover newly published skills and prune skills deleted upstream, logging each one.
         2026-12-22 - Update global agent skills with the skills CLI and log each skill that changed.
         2026-12-21 - Move the shared log folder from Roaming to Local AppData.
@@ -44,6 +49,13 @@ param(
 
 # Keep the task identity consistent across registration and removal.
 $TaskName = 'Update Node Packages At Logon'
+
+# List the repositories whose new skills are installed automatically.
+$SkillConfigPath = Join-Path $PSScriptRoot 'Invoke-NodePackageUpdates.json'
+
+# Load the shared CMTrace log writer.
+. (Join-Path $PSScriptRoot 'CMTraceLog.ps1')
+
 $Main = {
     . $Helpers
 
@@ -157,19 +169,19 @@ $Helpers = {
 
             # Report package names that were added or removed from the global tree.
             if ($beforeVersions.Count -eq 0) {
-                "Added: $packageName@$afterText" | Out-File -FilePath $LogPath -Append
+                "Added: $packageName@$afterText" | Write-CMTraceLog -Path $LogPath -Component 'Node packages'
                 $changedPackageCount++
             }
             elseif ($afterVersions.Count -eq 0) {
-                "Removed: $packageName@$beforeText" | Out-File -FilePath $LogPath -Append
+                "Removed: $packageName@$beforeText" | Write-CMTraceLog -Path $LogPath -Component 'Node packages'
                 $changedPackageCount++
             }
             elseif ($beforeText -ne $afterText) {
                 if ($beforeVersions.Count -eq 1 -and $afterVersions.Count -eq 1) {
-                    "Updated: $packageName $beforeText -> $afterText" | Out-File -FilePath $LogPath -Append
+                    "Updated: $packageName $beforeText -> $afterText" | Write-CMTraceLog -Path $LogPath -Component 'Node packages'
                 }
                 else {
-                    "Dependency versions changed: $packageName (before: $beforeText; after: $afterText)" | Out-File -FilePath $LogPath -Append
+                    "Dependency versions changed: $packageName (before: $beforeText; after: $afterText)" | Write-CMTraceLog -Path $LogPath -Component 'Node packages'
                 }
                 $changedPackageCount++
             }
@@ -177,10 +189,10 @@ $Helpers = {
 
         # Label the comparison result separately from npm's install summary.
         if ($changedPackageCount -eq 0) {
-            'Version comparison: no installed global package versions changed.' | Out-File -FilePath $LogPath -Append
+            'Version comparison: no installed global package versions changed.' | Write-CMTraceLog -Path $LogPath -Component 'Node packages'
         }
         else {
-            "Version comparison: $changedPackageCount package names were added, removed, or changed version." | Out-File -FilePath $LogPath -Append
+            "Version comparison: $changedPackageCount package names were added, removed, or changed version." | Write-CMTraceLog -Path $LogPath -Component 'Node packages'
         }
     }
 
@@ -229,22 +241,22 @@ $Helpers = {
         # Compare each skill's content hash between the two snapshots.
         foreach ($skillName in $skillNames) {
             if (-not $Before.ContainsKey($skillName)) {
-                "Added: skill $skillName ($($After[$skillName].Source)) - new upstream, discovered" | Out-File -FilePath $LogPath -Append
+                "Added: skill $skillName ($($After[$skillName].Source)) - newly discovered" | Write-CMTraceLog -Path $LogPath -Component 'Agent skills'
                 $addedCount++
             }
             elseif (-not $After.ContainsKey($skillName)) {
-                "Removed: skill $skillName ($($Before[$skillName].Source)) - deleted upstream, pruned" | Out-File -FilePath $LogPath -Append
+                "Removed: skill $skillName ($($Before[$skillName].Source)) - deleted upstream, pruned" | Write-CMTraceLog -Path $LogPath -Component 'Agent skills'
                 $prunedCount++
             }
             elseif ($Before[$skillName].Hash -ne $After[$skillName].Hash) {
                 $beforeHash = $Before[$skillName].Hash.Substring(0, [Math]::Min(7, $Before[$skillName].Hash.Length))
                 $afterHash = $After[$skillName].Hash.Substring(0, [Math]::Min(7, $After[$skillName].Hash.Length))
-                "Updated: skill $skillName ($($After[$skillName].Source)) $beforeHash -> $afterHash" | Out-File -FilePath $LogPath -Append
+                "Updated: skill $skillName ($($After[$skillName].Source)) $beforeHash -> $afterHash" | Write-CMTraceLog -Path $LogPath -Component 'Agent skills'
                 $updatedCount++
             }
         }
 
-        "Summary: agent skills: $($After.Count) installed, $addedCount added, $prunedCount pruned, $updatedCount updated." | Out-File -FilePath $LogPath -Append
+        "Summary: agent skills: $($After.Count) installed, $addedCount added, $prunedCount pruned, $updatedCount updated." | Write-CMTraceLog -Path $LogPath -Component 'Agent skills'
     }
 
     function Get-DeletedUpstreamSkill {
@@ -314,7 +326,7 @@ $Helpers = {
 
         $deletedSkills = @(Get-DeletedUpstreamSkill -SkillsPath $SkillsPath)
         if ($deletedSkills.Count -gt 0) {
-            'Agent skills: the CLI skips deletion for global skills in non-interactive mode, so the script prunes these with skills remove.' | Out-File -FilePath $LogPath -Append
+            'Agent skills: the CLI skips deletion for global skills in non-interactive mode, so the script prunes these with skills remove.' | Write-CMTraceLog -Path $LogPath -Component 'Agent skills'
         }
 
         # Handle each deleted-upstream skill separately so one failure does not block the rest.
@@ -323,20 +335,75 @@ $Helpers = {
 
             # Reject unexpected names because the value becomes a folder path and a command argument.
             if ($skillName -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$') {
-                "WARNING: Not pruning skill '$skillName': the name is not a plain skill name." | Out-File -FilePath $LogPath -Append
+                "WARNING: Not pruning skill '$skillName': the name is not a plain skill name." | Write-CMTraceLog -Path $LogPath -Component 'Agent skills'
                 continue
             }
 
             if (Test-AgentSkillModifiedLocally -Name $skillName) {
-                "WARNING: Not pruning skill $skillName ($($skill.source)): it was deleted upstream, but its files changed after installation." | Out-File -FilePath $LogPath -Append
+                "WARNING: Not pruning skill $skillName ($($skill.source)): it was deleted upstream, but its files changed after installation." | Write-CMTraceLog -Path $LogPath -Component 'Agent skills'
                 continue
             }
 
             $removeOutput = & $SkillsPath remove $skillName --global --yes 2>&1 | Out-String
             if ($LASTEXITCODE -ne 0) {
-                "WARNING: Could not prune skill $skillName ($($skill.source)): skills remove exited with code $LASTEXITCODE. $($removeOutput.Trim())" | Out-File -FilePath $LogPath -Append
+                "WARNING: Could not prune skill $skillName ($($skill.source)): skills remove exited with code $LASTEXITCODE. $($removeOutput.Trim())" | Write-CMTraceLog -Path $LogPath -Component 'Agent skills'
             }
         }
+    }
+
+    function Get-SkillDiscoverySource {
+        # Read the repositories whose new skills may be installed; without a usable file, discover nothing.
+        param(
+            [Parameter(Mandatory)]
+            [string]$ConfigPath,
+
+            [Parameter(Mandatory)]
+            [string]$LogPath
+        )
+
+        # Treat a missing or unreadable file as no discovery so installed skills still update.
+        try {
+            $config = Get-Content -LiteralPath $ConfigPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+        }
+        catch {
+            "WARNING: Could not read '$ConfigPath'; no new agent skills will be discovered: $_" | Write-CMTraceLog -Path $LogPath -Component 'Agent skills'
+            return
+        }
+
+        # Accept only owner/repo names because each value becomes a command argument.
+        foreach ($source in @($config.discoverSources | Where-Object { $_ } | Select-Object -Unique)) {
+            if ($source -match '^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$') {
+                $source
+            }
+            else {
+                "WARNING: Ignoring discovery source '$source': expected the form owner/repo." | Write-CMTraceLog -Path $LogPath -Component 'Agent skills'
+            }
+        }
+    }
+
+    function Invoke-SkillsUpdateCommand {
+        # Run one skills update command, log its readable output, and return its exit code.
+        param(
+            [Parameter(Mandatory)]
+            [string]$SkillsPath,
+
+            [Parameter(Mandatory)]
+            [string[]]$ArgumentList,
+
+            [Parameter(Mandatory)]
+            [string]$LogPath
+        )
+
+        "Agent skills: running skills $($ArgumentList -join ' ')" | Write-CMTraceLog -Path $LogPath -Component 'Agent skills'
+        $cliOutput = & $SkillsPath @ArgumentList 2>&1 | Out-String
+        $exitCode = $LASTEXITCODE
+
+        # Drop the CLI's terminal escape codes and spinner frames so the log keeps only readable progress lines.
+        $cliOutput -replace '\x1B\[[0-9;?]*[A-Za-z]', "`n" -split '\r?\n' |
+            Where-Object { $_.Trim() -and $_ -notmatch '^\s*[\u25D0-\u25D3]\s+Downloading' } |
+            Write-CMTraceLog -Path $LogPath -Component 'Agent skills'
+
+        return $exitCode
     }
 
     function Invoke-AgentSkillUpdate {
@@ -349,7 +416,7 @@ $Helpers = {
         # The skills CLI is itself a global npm package; log a warning and skip when it is absent.
         $skillsCommand = Get-Command skills.cmd -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
         if (-not $skillsCommand) {
-            'WARNING: The skills CLI was not found; agent skill updates were skipped.' | Out-File -FilePath $LogPath -Append
+            'WARNING: The skills CLI was not found; agent skill updates were skipped.' | Write-CMTraceLog -Path $LogPath -Component 'Agent skills'
             return $true
         }
 
@@ -359,18 +426,19 @@ $Helpers = {
             $beforeSnapshot = Get-AgentSkillSnapshot
         }
         catch {
-            "WARNING: Could not read the agent skill lock file before updating: $_" | Out-File -FilePath $LogPath -Append
+            "WARNING: Could not read the agent skill lock file before updating: $_" | Write-CMTraceLog -Path $LogPath -Component 'Agent skills'
         }
 
-        # Update installed skills and discover newly published ones from the same sources.
-        'Agent skills: running skills update --global --yes --discover' | Out-File -FilePath $LogPath -Append
-        $cliOutput = & $skillsCommand.Source update --global --yes --discover 2>&1 | Out-String
-        $exitCode = $LASTEXITCODE
+        # Update every installed skill without adding others from the same repositories.
+        $updateArguments = @('update', '--global', '--yes')
+        $exitCode = Invoke-SkillsUpdateCommand -SkillsPath $skillsCommand.Source -ArgumentList $updateArguments -LogPath $LogPath
 
-        # Drop the CLI's terminal escape codes and spinner frames so the log keeps only readable progress lines.
-        $cliOutput -replace '\x1B\[[0-9;?]*[A-Za-z]', "`n" -split '\r?\n' |
-            Where-Object { $_.Trim() -and $_ -notmatch '^\s*[\u25D0-\u25D3]\s+Downloading' } |
-            Out-File -FilePath $LogPath -Append
+        # Install new skills only from the configured repositories, keeping the first failure's exit code.
+        foreach ($source in @(Get-SkillDiscoverySource -ConfigPath $SkillConfigPath -LogPath $LogPath)) {
+            $discoverArguments = $updateArguments + @('--discover', '--source', $source)
+            $discoverExitCode = Invoke-SkillsUpdateCommand -SkillsPath $skillsCommand.Source -ArgumentList $discoverArguments -LogPath $LogPath
+            if ($exitCode -eq 0) { $exitCode = $discoverExitCode }
+        }
 
         # Prune after updating; the CLI's own --prune cannot remove global skills, so the script does it.
         if ($exitCode -eq 0) {
@@ -378,7 +446,7 @@ $Helpers = {
                 Remove-DeletedUpstreamSkill -SkillsPath $skillsCommand.Source -LogPath $LogPath
             }
             catch {
-                "WARNING: Could not check for skills deleted upstream: $_" | Out-File -FilePath $LogPath -Append
+                "WARNING: Could not check for skills deleted upstream: $_" | Write-CMTraceLog -Path $LogPath -Component 'Agent skills'
             }
         }
 
@@ -388,12 +456,12 @@ $Helpers = {
                 Write-AgentSkillChanges -Before $beforeSnapshot -After (Get-AgentSkillSnapshot) -LogPath $LogPath
             }
             catch {
-                "WARNING: Could not read the agent skill lock file after updating: $_" | Out-File -FilePath $LogPath -Append
+                "WARNING: Could not read the agent skill lock file after updating: $_" | Write-CMTraceLog -Path $LogPath -Component 'Agent skills'
             }
         }
 
         if ($exitCode -ne 0) {
-            "ERROR: skills update exited with code $exitCode." | Out-File -FilePath $LogPath -Append
+            "ERROR: skills update exited with code $exitCode." | Write-CMTraceLog -Path $LogPath -Component 'Agent skills'
             return $false
         }
 
@@ -412,7 +480,7 @@ $Helpers = {
         } while (Test-Path -LiteralPath $logPath)
         # Report the exact log to the controller when orchestrated.
         if ($env:MAINTENANCE_LOG_POINTER) { Set-Content -LiteralPath $env:MAINTENANCE_LOG_POINTER -Value $logPath }
-        "===== npm global update started: $(Get-Date -Format s) =====" | Out-File -FilePath $logPath -Append
+        "===== npm global update started: $(Get-Date -Format s) =====" | Write-CMTraceLog -Path $logPath -Component 'Node packages'
 
         # Capture both npm diagnostics and the native process exit status.
         try {
@@ -424,11 +492,11 @@ $Helpers = {
                 $beforeSnapshot = Get-GlobalPackageSnapshot -NpmPath $npm.Source
             }
             catch {
-                "WARNING: Could not capture the pre-update package list: $_" | Out-File -FilePath $logPath -Append
+                "WARNING: Could not capture the pre-update package list: $_" | Write-CMTraceLog -Path $logPath -Component 'Node packages'
             }
 
-            'The npm summary below reports its installation result; version comparison is recorded separately.' | Out-File -FilePath $logPath -Append
-            & $npm.Source update --global --no-fund --no-audit --allow-scripts=puppeteer 2>&1 | Out-File -FilePath $logPath -Append
+            'The npm summary below reports its installation result; version comparison is recorded separately.' | Write-CMTraceLog -Path $logPath -Component 'Node packages'
+            & $npm.Source update --global --no-fund --no-audit --allow-scripts=puppeteer 2>&1 | Write-CMTraceLog -Path $logPath -Component 'Node packages'
             $exitCode = $LASTEXITCODE
 
             # Compare the resulting dependency tree with the captured inventory.
@@ -438,7 +506,7 @@ $Helpers = {
                     Write-GlobalPackageChanges -Before $beforeSnapshot -After $afterSnapshot -LogPath $logPath
                 }
                 catch {
-                    "WARNING: Could not capture or compare the post-update package list: $_" | Out-File -FilePath $logPath -Append
+                    "WARNING: Could not capture or compare the post-update package list: $_" | Write-CMTraceLog -Path $logPath -Component 'Node packages'
                 }
             }
 
@@ -448,13 +516,13 @@ $Helpers = {
 
             # Update agent skills after npm so the skills CLI itself is already current.
             $skillUpdateSucceeded = Invoke-AgentSkillUpdate -LogPath $logPath
-            "===== npm global update completed: $(Get-Date -Format s) =====" | Out-File -FilePath $logPath -Append
+            "===== npm global update completed: $(Get-Date -Format s) =====" | Write-CMTraceLog -Path $logPath -Component 'Node packages'
             if (-not $skillUpdateSucceeded) {
                 throw 'The agent skill update failed.'
             }
         }
         catch {
-            "ERROR: $_" | Out-File -FilePath $logPath -Append
+            "ERROR: $_" | Write-CMTraceLog -Path $logPath -Component 'Node packages'
             throw
         }
         finally {

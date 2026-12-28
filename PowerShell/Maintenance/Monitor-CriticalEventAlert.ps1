@@ -31,8 +31,9 @@ Greg Tate
 
 .NOTES
 Program: Monitor-CriticalEventAlert.ps1
-Last Modified: 2026-12-21
+Last Modified: 2026-12-28
 Revision History:
+    2026-12-28 - Write the log in CMTrace format so CMTrace Open shows it in columns.
     2026-12-21 - Launch the logon task through conhost --headless instead of a minimized window.
     2026-12-21 - Delay the logon task trigger from 30 seconds to 2 minutes.
     2026-11-21 - Register tasks with the stable PowerShell app alias.
@@ -62,6 +63,9 @@ $TaskPath         = '\Custom Tasks\'
 $RegisterTask = $Register.IsPresent
 $StatePath    = Join-Path $env:LOCALAPPDATA "$ApplicationName\state.json"
 $LogPath      = Join-Path $env:LOCALAPPDATA "$ApplicationName\CriticalEventAlert.log"
+
+# Load the shared CMTrace log writer.
+. (Join-Path $PSScriptRoot 'CMTraceLog.ps1')
 
 $Main = {
     . $Helpers
@@ -776,16 +780,12 @@ $Helpers = {
             [string]$Message
         )
 
-        $entry = '{0} [{1}] {2}' -f `
-            [datetime]::Now.ToString('o'), `
-            $Level, `
-            ($Message -replace '[\r\n]+', ' ')
 
         try {
             $logDirectory = Split-Path -Path $Path -Parent
             New-Item -ItemType Directory -Path $logDirectory -Force |
                 Out-Null
-            Add-Content -LiteralPath $Path -Value $entry -Encoding utf8
+            Write-CMTraceLog -Message ($Message -replace '[\r\n]+', ' ') -Path $Path -Component 'Critical events' -Severity $Level
         }
         catch {
             Write-Verbose "Unable to write CriticalEventAlert log: $($_.Exception.Message)"
@@ -999,7 +999,7 @@ $RegistrationHelpers = {
             Out-Null
 
         # Copy only the task payload files so the task does not depend on the repository path.
-        foreach ($fileName in @('Monitor-CriticalEventAlert.ps1')) {
+        foreach ($fileName in @('Monitor-CriticalEventAlert.ps1', 'CMTraceLog.ps1')) {
             $sourcePath = Join-Path $PSScriptRoot $fileName
             $destinationPath = Join-Path $InstallationPath $fileName
 

@@ -52,8 +52,9 @@ Task Scheduler folder path used with -Register or -Unregister. Defaults to \Cust
 
 .NOTES
 Program: Invoke-SnagitCaptureFolderCleanup.ps1
-Last Modified: 2026-12-21
+Last Modified: 2026-12-28
 Revision History:
+    2026-12-28 - Write the log in CMTrace format so CMTrace Open shows it in columns.
     2026-12-21 - Launch the logon task through conhost --headless so no console window appears.
 #>
 
@@ -106,6 +107,9 @@ $InvokeScriptName = 'Invoke-SnagitCaptureFolderCleanup.ps1'
 $TaskArguments = ''
 $RegisterTask = $Register.IsPresent
 $UnregisterTask = $Unregister.IsPresent
+# Load the shared CMTrace log writer.
+. (Join-Path $PSScriptRoot 'CMTraceLog.ps1')
+
 $Main = {
     . $Helpers
 
@@ -242,13 +246,13 @@ $Helpers = {
             [string]$SnagitCleanupLogPath
         )
 
-        "===== Snagit cleanup started: $(Get-Date -Format s) =====" | Tee-Object -FilePath $SnagitCleanupLogPath -Append | Out-Null
-        "Capture folder: $CaptureFolderPath" | Tee-Object -FilePath $SnagitCleanupLogPath -Append | Out-Null
-        "Cutoff date: $($CutoffDate.ToString('s'))" | Tee-Object -FilePath $SnagitCleanupLogPath -Append | Out-Null
+        "===== Snagit cleanup started: $(Get-Date -Format s) =====" | Write-CMTraceLog -Path $SnagitCleanupLogPath -Component 'Snagit cleanup'
+        "Capture folder: $CaptureFolderPath" | Write-CMTraceLog -Path $SnagitCleanupLogPath -Component 'Snagit cleanup'
+        "Cutoff date: $($CutoffDate.ToString('s'))" | Write-CMTraceLog -Path $SnagitCleanupLogPath -Component 'Snagit cleanup'
 
         if (-not (Test-Path -Path $CaptureFolderPath)) {
-            'Capture folder does not exist. No files removed.' | Tee-Object -FilePath $SnagitCleanupLogPath -Append | Out-Null
-            "===== Snagit cleanup completed: $(Get-Date -Format s) =====" | Tee-Object -FilePath $SnagitCleanupLogPath -Append | Out-Null
+            'Capture folder does not exist. No files removed.' | Write-CMTraceLog -Path $SnagitCleanupLogPath -Component 'Snagit cleanup'
+            "===== Snagit cleanup completed: $(Get-Date -Format s) =====" | Write-CMTraceLog -Path $SnagitCleanupLogPath -Component 'Snagit cleanup'
 
             return [PSCustomObject]@{
                 CaptureFolderPath = $CaptureFolderPath
@@ -272,8 +276,8 @@ $Helpers = {
         }
 
         $sizeRemovedMB = [math]::Round(($bytesRemoved / 1MB), 2)
-        "Summary: Removed $filesRemoved files totaling $sizeRemovedMB MB ($bytesRemoved bytes)." | Tee-Object -FilePath $SnagitCleanupLogPath -Append | Out-Null
-        "===== Snagit cleanup completed: $(Get-Date -Format s) =====" | Tee-Object -FilePath $SnagitCleanupLogPath -Append | Out-Null
+        "Summary: Removed $filesRemoved files totaling $sizeRemovedMB MB ($bytesRemoved bytes)." | Write-CMTraceLog -Path $SnagitCleanupLogPath -Component 'Snagit cleanup'
+        "===== Snagit cleanup completed: $(Get-Date -Format s) =====" | Write-CMTraceLog -Path $SnagitCleanupLogPath -Component 'Snagit cleanup'
 
         return [PSCustomObject]@{
             CaptureFolderPath = $CaptureFolderPath

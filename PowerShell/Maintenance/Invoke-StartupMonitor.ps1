@@ -29,6 +29,7 @@
 .NOTES
     Last Modified: 2026-12-28
     Revision History:
+        2026-12-28 - Write the log in CMTrace format so CMTrace Open shows it in columns.
         2026-12-28 - Add an Open alert log button to every toast.
         2026-12-25 - Initial version
 #>
@@ -58,6 +59,9 @@ $WindowsSigner  = '^\(Verified\) Microsoft Windows( Publisher| Hardware Abstract
 
 # Windows programs that only run something else, so their signature says nothing about the item.
 $HostProgram = 'conhost.exe', 'cmd.exe', 'powershell.exe', 'pwsh.exe', 'wscript.exe', 'cscript.exe', 'mshta.exe', 'rundll32.exe', 'regsvr32.exe', 'msiexec.exe', 'svchost.exe'
+
+# Load the shared CMTrace log writer.
+. (Join-Path $PSScriptRoot 'CMTraceLog.ps1')
 
 $Main = {
     . $Helpers
@@ -336,7 +340,7 @@ $Helpers = {
 
     # Append a timestamped line to the log.
     function Write-MonitorLog([string]$Message) {
-        '{0:o} {1}' -f (Get-Date), $Message | Add-Content -LiteralPath $LogPath -Encoding utf8
+        Write-CMTraceLog -Message $Message -Path $LogPath -Component 'Startup monitor'
     }
 
     # Replace the saved scan in one step, so an interrupted run cannot leave half a file.

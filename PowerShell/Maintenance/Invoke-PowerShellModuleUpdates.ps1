@@ -58,8 +58,9 @@ Task Scheduler folder path used with -Register or -Unregister. Defaults to \Cust
 
 .NOTES
 Program: Invoke-PowerShellModuleUpdates.ps1
-Last Modified: 2026-12-21
+Last Modified: 2026-12-28
 Revision History:
+    2026-12-28 - Write the log in CMTrace format so CMTrace Open shows it in columns.
     2026-12-21 - Move the shared log folder from Roaming to Local AppData.
     2026-11-25 - Support controller log reporting and presentation.
     2026-11-21 - Batch cleanup discovery and log maintenance progress.
@@ -155,6 +156,9 @@ $InvokeScriptName = 'Invoke-PowerShellModuleUpdates.ps1'
 $TaskArguments = '-AllModules'
 $RegisterTask = $Register.IsPresent
 $UnregisterTask = $Unregister.IsPresent
+# Load the shared CMTrace log writer.
+. (Join-Path $PSScriptRoot 'CMTraceLog.ps1')
+
 $Main = {
     . $Helpers
 
@@ -441,18 +445,17 @@ $Helpers = {
         )
 
         # Write refresh metadata and final selected module list to a dedicated log file.
-        "===== Selected module refresh started: $(Get-Date -Format s) =====" | Tee-Object -FilePath $RefreshedModulesLogPath -Append | Out-Null
-        "Source: Recent command history ($RecentHistoryLines lines)" | Tee-Object -FilePath $RefreshedModulesLogPath -Append | Out-Null
-        'Scope filter: CurrentUser modules only' | Tee-Object -FilePath $RefreshedModulesLogPath -Append | Out-Null
-        'Refreshed modules:' | Tee-Object -FilePath $RefreshedModulesLogPath -Append | Out-Null
+        "===== Selected module refresh started: $(Get-Date -Format s) =====" | Write-CMTraceLog -Path $RefreshedModulesLogPath -Component 'PowerShell modules'
+        "Source: Recent command history ($RecentHistoryLines lines)" | Write-CMTraceLog -Path $RefreshedModulesLogPath -Component 'PowerShell modules'
+        'Scope filter: CurrentUser modules only' | Write-CMTraceLog -Path $RefreshedModulesLogPath -Component 'PowerShell modules'
+        'Refreshed modules:' | Write-CMTraceLog -Path $RefreshedModulesLogPath -Component 'PowerShell modules'
 
         $RefreshedModules |
             Sort-Object -Unique |
             ForEach-Object { "- $_" } |
-            Tee-Object -FilePath $RefreshedModulesLogPath -Append |
-            Out-Null
+            Write-CMTraceLog -Path $RefreshedModulesLogPath -Component 'PowerShell modules'
 
-        "===== Selected module refresh completed: $(Get-Date -Format s) =====" | Tee-Object -FilePath $RefreshedModulesLogPath -Append | Out-Null
+        "===== Selected module refresh completed: $(Get-Date -Format s) =====" | Write-CMTraceLog -Path $RefreshedModulesLogPath -Component 'PowerShell modules'
     }
 
     function Save-SelectedModulesConfig {
@@ -531,8 +534,8 @@ $Helpers = {
 
         # Record whether refreshed modules were persisted to the script config.
         $status = if ($ConfigSaved) { 'Persisted selected modules config: SUCCESS' } else { 'Persisted selected modules config: FAILED' }
-        $status | Tee-Object -FilePath $RefreshedModulesLogPath -Append | Out-Null
-        "Persist target path: $ScriptPath" | Tee-Object -FilePath $RefreshedModulesLogPath -Append | Out-Null
+        $status | Write-CMTraceLog -Path $RefreshedModulesLogPath -Component 'PowerShell modules'
+        "Persist target path: $ScriptPath" | Write-CMTraceLog -Path $RefreshedModulesLogPath -Component 'PowerShell modules'
     }
 
     function Remove-OldUpdateLogs {
@@ -970,17 +973,17 @@ $Helpers = {
 
         # Write a run header, then update modules and remove old versions in the same log.
         $runHeader = "`n===== PowerShell module maintenance started: $(Get-Date -Format s) ====="
-        $runHeader | Tee-Object -FilePath $PowerShellLogPath -Append | Out-Null
+        $runHeader | Write-CMTraceLog -Path $PowerShellLogPath -Component 'PowerShell modules'
 
         # Record scope context with compact module display for non-all modes.
         $scopeMode = if ($ModuleUpdateParameters.ContainsKey('ScopeMode')) { "$($ModuleUpdateParameters.ScopeMode)" } else { 'ModuleNameList' }
         if ($scopeMode -eq 'AllUserScoped') {
-            'Scope: All user-scoped modules' | Tee-Object -FilePath $PowerShellLogPath -Append | Out-Null
+            'Scope: All user-scoped modules' | Write-CMTraceLog -Path $PowerShellLogPath -Component 'PowerShell modules'
         }
         else {
             $scopeLabel = if ($scopeMode -eq 'Common') { 'Common' } else { 'ModuleName' }
             $moduleListInline = @($ModuleUpdateParameters.Name) -join ', '
-            "Scope: $scopeLabel | Modules: $moduleListInline" | Tee-Object -FilePath $PowerShellLogPath -Append | Out-Null
+            "Scope: $scopeLabel | Modules: $moduleListInline" | Write-CMTraceLog -Path $PowerShellLogPath -Component 'PowerShell modules'
         }
 
         $updatedModuleLines = [System.Collections.Generic.List[string]]::new()
@@ -1006,12 +1009,12 @@ $Helpers = {
                 # Show per-module processing status in console only.
                 if ($text -match '^Processing module:') {
                     $text | Out-Host
-                    "$(Get-Date -Format s) $text" | Out-File -FilePath $PowerShellLogPath -Append
+                    $text | Write-CMTraceLog -Path $PowerShellLogPath -Component 'PowerShell modules'
                 }
                 # Record cleanup progress while preserving the final change summary.
                 elseif ($text -match '^Cleanup progress:' -or $text -eq 'Cleanup: discovering installed module versions.') {
                     $text | Out-Host
-                    "$(Get-Date -Format s) $text" | Out-File -FilePath $PowerShellLogPath -Append
+                    $text | Write-CMTraceLog -Path $PowerShellLogPath -Component 'PowerShell modules'
                 }
                 # Show per-call timing diagnostics in console only.
                 elseif ($text -match '^Timing:') {
@@ -1049,10 +1052,11 @@ $Helpers = {
             $logLines.Add('No PowerShell module version changes detected.')
         }
 
-        $logLines | Tee-Object -FilePath $PowerShellLogPath -Append | Out-Host
+        $logLines | Write-CMTraceLog -Path $PowerShellLogPath -Component 'PowerShell modules'
+        $logLines | Out-Host
 
         # Record completion timestamp.
-        "===== PowerShell module maintenance completed: $(Get-Date -Format s) =====" | Tee-Object -FilePath $PowerShellLogPath -Append | Out-Null
+        "===== PowerShell module maintenance completed: $(Get-Date -Format s) =====" | Write-CMTraceLog -Path $PowerShellLogPath -Component 'PowerShell modules'
 
         return $hasModuleChanges
     }

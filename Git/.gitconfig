@@ -26,3 +26,7 @@
 	last = log -1 HEAD
 [diff "docx"]
 	textconv = pandoc --to=plain --wrap=none
+[credential "https://github.com"]
+	useHttpPath = false
+[credential "https://github.com/Greg-T8"]
+	username = Greg-T8

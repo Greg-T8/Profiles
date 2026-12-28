@@ -44,6 +44,7 @@
 .NOTES
     Last Modified: 2026-12-28
     Revision History:
+        2026-12-28 - Write the log in CMTrace format so CMTrace Open shows it in columns.
         2026-12-28 - Add an Open alert log button to every toast.
         2026-12-22 - Watch for windows during launch waits and log the processes started around each window
         2026-12-21 - Add MinimizeWindowSeconds to minimize an app window after launch
@@ -78,6 +79,9 @@ $Sources    = @(
     [pscustomobject]@{ Id = 'Startup-User'; Kind = 'StartupFolder'; Admin = $false; Path = (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup');     FlagPath = "HKCU:\$Version\Explorer\StartupApproved\StartupFolder" }
     [pscustomobject]@{ Id = 'Startup-All';  Kind = 'StartupFolder'; Admin = $true;  Path = (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\StartUp'); FlagPath = "HKLM:\$Version\Explorer\StartupApproved\StartupFolder" }
 )
+
+# Load the shared CMTrace log writer.
+. (Join-Path $PSScriptRoot 'CMTraceLog.ps1')
 
 $Main = {
     . $Helpers
@@ -401,7 +405,7 @@ $Helpers = {
         if ($WhatIfPreference) { return }
 
         New-Item -ItemType Directory -Path $StateRoot -Force | Out-Null
-        '{0:o} {1}' -f (Get-Date), $Message | Add-Content -LiteralPath $LogPath -Encoding utf8
+        Write-CMTraceLog -Message $Message -Path $LogPath -Component 'Startup orchestrator'
     }
 
     # Record the first time each discovered entry was seen.
