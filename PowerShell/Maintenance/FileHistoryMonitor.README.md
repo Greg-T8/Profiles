@@ -20,13 +20,14 @@ Tasks (folder `\Custom Tasks\`, current user, non-elevated): the monitor every 1
 |---|---|---|
 | Canary | No repository version of a canary written 25+ minutes ago (F1). First failure Warning, second consecutive Critical | Healthy, Warning, Critical, NotEvaluated |
 | Cadence | No event 100 in `2 x interval + 5 min` (F2), unless the PC slept | Critical |
+| BackupWorker | The same `fhmanagew.exe` backup worker used at least half a CPU core with almost no I/O since the previous run, at least 5 minutes earlier | Critical, NotEvaluated |
 | Service, Protection | `fhsvc` not running, `DPStatus` not ENABLED | Critical |
 | Target | `K:` missing or under 5% free (Warning under 10%) | Critical, Warning |
 | TargetConfig | Target `Config1.xml` disagrees with local on status or exclusion count | Warning |
 | Exclusions | Differs from `ExpectedExclusions` | Warning |
 | SourceCount | Under `MinimumSourceCount` | Warning |
 | CanaryScope | Canary folder not a source, or excluded | Critical |
-| EditedFiles | Over 10 files or 5% edited 2 to 24 hours ago have no version | Warning |
+| EditedFiles | Over 10 files or 5% edited 2 to 24 hours ago in `WatchedFolders`, including OneDrive folders, have no version | Warning |
 | Hazards (`-ScanHazards`) | New file symlink or socket in scope | Warning |
 
 `NotEvaluated` means the PC slept or restarted in the window, a pass was running, or the canary is too young. It never alerts.
@@ -37,14 +38,15 @@ Edit `FileHistoryMonitor.json` (watched folders, expected exclusions, minimum so
 
 ## Alerts
 
-One toast per new condition, a reminder every `ReminderHours` while unresolved, and a recovery toast. Evidence: `%LOCALAPPDATA%\_FileHistoryMonitor\` (`status.json`, `state.json`, `monitor.log`).
+Warnings are marked with ⚠️, critical errors with ❌, and recoveries with ✅. One toast per new condition, a reminder every `ReminderHours` while unresolved, and a recovery toast. Evidence: `%LOCALAPPDATA%\_FileHistoryMonitor\` (`status.json`, `state.json`, `monitor.log`).
 
 ## Runbook: an alert fired
 
-1. Run `wfh` once (manual full pass, about 5 minutes). It has been the only thing that restored saving.
-2. Check `status.json` for the failing check and `monitor.log` for history.
-3. Still failing: capture config file times, the last event 100 records, and the `fhsvc` process start time before changing anything (see Handoff section 13).
-4. "Monitor stopped" toast: check the `Monitor File History` task in Task Scheduler.
+1. If the alert names a hung `BackupWorker`, end that process first: `Stop-Process -Id <PID> -Force`. A restart does not reliably clear this hang.
+2. Run `wfh` once (manual full pass, about 5 minutes). It has been the only thing that restored saving.
+3. Check `status.json` for the failing check and `monitor.log` for history.
+4. Still failing: capture config file times, the last event 100 records, and the `fhsvc` process start time before changing anything (see Handoff section 13).
+5. "Monitor stopped" toast: check the `Monitor File History` task in Task Scheduler.
 
 ## Limits
 
@@ -52,4 +54,4 @@ Desktop only: if the PC is off or Greg is away, nothing reaches the phone. The m
 
 ## Tests
 
-`Invoke-Pester .\Invoke-FileHistoryMonitor.Tests.ps1` covers stamp parsing, grace math, the canary decision table, exclusion comparison, and the alert state machine.
+`Invoke-Pester .\Invoke-FileHistoryMonitor.Tests.ps1` covers stamp parsing, grace math, hung-worker detection, the edited-file audit, the canary decision table, exclusion comparison, and the alert state machine.

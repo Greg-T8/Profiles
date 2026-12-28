@@ -7,7 +7,7 @@
     main check is a canary file: each run writes a small file into a protected
     folder, and a later run verifies that the repository holds a version of it.
     Other checks cover the service, configuration, exclusions, source count,
-    pass cadence, target drive, and recently edited files. An optional hazard
+    pass cadence, hung backup workers, target drive, and recently edited files. An optional hazard
     scan finds file symlinks and Unix sockets that previously broke saving.
 
     Alerts appear as Windows toasts. Each condition alerts once, repeats as a
@@ -25,6 +25,9 @@
 .NOTES
     Last Modified: 2026-12-28
     Revision History:
+        2026-12-28 - Audit recently edited OneDrive files and find versions in the long-path store.
+        2026-12-28 - Detect a hung backup worker that uses CPU without reading or writing.
+        2026-12-28 - Mark warning, critical, and recovery desktop alerts with color emoji.
         2026-12-28 - Write the log in CMTrace format so CMTrace Open shows it in columns.
         2026-12-28 - Add an Open alert log button to every toast.
         2026-12-21 - Record C: USN journal position per canary write to test the journal-wrap hypothesis.
@@ -68,7 +71,7 @@ $Main = {
 
     if ($Unregister)     { Unregister-FileHistoryMonitorTask; return }
     if ($Register)       { Register-FileHistoryMonitorTask; return }
-    if ($TestToast)      { Show-FileHistoryMonitorToast 'File History monitor' 'Test notification. Desktop alerts are working.'; return }
+    if ($TestToast)      { Show-FileHistoryMonitorToast 'File History monitor: test' "$(Get-AlertIcon 'Warning') Warning example`n$(Get-AlertIcon 'Critical') Critical example`n$(Get-AlertIcon 'Healthy') Recovery example"; return }
     if ($CheckHeartbeat) { Invoke-HeartbeatCheck; return }
 
     Invoke-FileHistoryMonitorRun
@@ -81,6 +84,16 @@ $Helpers = {
     # Build one check result record.
     function New-CheckResult([string]$Name, [string]$State, [string]$Message, [string]$Action = '') {
         [pscustomobject]@{ Name = $Name; State = $State; Message = $Message; Action = $Action }
+    }
+
+    # Return the emoji that marks an alert state, or an empty string for other states.
+    function Get-AlertIcon([string]$State) {
+        switch ($State) {
+            'Warning'  { "`u{26A0}`u{FE0F}" }
+            'Critical' { "`u{274C}" }
+            'Healthy'  { "`u{2705}" }
+            default    { '' }
+        }
     }
 
     # Test whether a path is the same as or inside a root, ignoring case.
@@ -119,6 +132,31 @@ $Helpers = {
         if ($PowerEvent)      { return [pscustomobject]@{ State = 'NotEvaluated'; Reason = 'The PC slept, shut down, or restarted during the window.' } }
 
         [pscustomobject]@{ State = 'Failed'; Reason = 'No repository version of the canary exists after the grace period.' }
+    }
+
+    # Decide whether a backup worker is hung by comparing it with its earlier sample.
+    function Get-WorkerDecision([object]$Previous, [object]$Current, [datetime]$NowUtc) {
+        if (-not $Current) { return [pscustomobject]@{ State = 'Healthy'; Reason = 'No backup worker is running.'; Sample = $null } }
+
+        # A different worker has no earlier sample to compare with.
+        if (-not $Previous -or $Previous.Id -ne $Current.Id) {
+            return [pscustomobject]@{ State = 'NotEvaluated'; Reason = 'First sample of this backup worker.'; Sample = $Current }
+        }
+
+        # Keep the earlier sample until enough time has passed for a reliable comparison.
+        $elapsed = ($NowUtc - ([datetime]$Previous.SampledUtc).ToUniversalTime()).TotalSeconds
+        if ($elapsed -lt 300) { return [pscustomobject]@{ State = 'NotEvaluated'; Reason = 'The backup worker was sampled too recently.'; Sample = $Previous } }
+
+        $cpu    = $Current.CpuSeconds - $Previous.CpuSeconds
+        $io     = $Current.IoCount - $Previous.IoCount
+        $detail = "Over $([int]($elapsed / 60)) minutes it used $([int]$cpu) seconds of CPU and made $io I/O calls."
+
+        # Any real I/O means progress; heavy CPU without I/O is the known hang.
+        if ($io -ge 100) { return [pscustomobject]@{ State = 'Healthy'; Reason = "The backup worker is making progress. $detail"; Sample = $Current } }
+        if ($cpu / $elapsed -ge 0.5) { return [pscustomobject]@{ State = 'Critical'; Reason = "The backup worker is hung. $detail"; Sample = $Current } }
+
+        # An idle worker may be waiting for the service to scan, or the PC may have slept.
+        [pscustomobject]@{ State = 'NotEvaluated'; Reason = "The backup worker is waiting. $detail"; Sample = $Current }
     }
 
     # Compare actual exclusions with the expected set.
@@ -196,6 +234,24 @@ $Helpers = {
         })
     }
 
+    # Sample the CPU time and I/O count of the running backup worker, if any.
+    function Get-BackupWorkerSample([datetime]$NowUtc) {
+        $process = Get-CimInstance Win32_Process -Filter "Name='fhmanagew.exe'" -ErrorAction Stop |
+            Where-Object CommandLine -like '*-backupworker*' |
+            Sort-Object CreationDate |
+            Select-Object -First 1
+        if (-not $process) { return $null }
+
+        # Include the start time in the identity because Windows reuses process IDs.
+        [pscustomobject]@{
+            Id         = "$($process.ProcessId)|$($process.CreationDate.ToUniversalTime().Ticks)"
+            ProcessId  = [int]$process.ProcessId
+            CpuSeconds = ($process.UserModeTime + $process.KernelModeTime) / 1e7
+            IoCount    = [int64]($process.ReadOperationCount + $process.WriteOperationCount + $process.OtherOperationCount)
+            SampledUtc = $NowUtc.ToString('o')
+        }
+    }
+
     # Read the C: USN change journal window (First and Next USN) without elevation.
     function Get-UsnJournalState {
         $text = fsutil usn queryjournal C: 2>&1 | Out-String
@@ -235,8 +291,22 @@ $Helpers = {
         }
     }
 
-    # Walk files under a root, pruning exclusions, .git, and reparse-point directories.
-    function Get-WalkedFile([string]$Root, [string[]]$Exclusions, [datetime]$Deadline) {
+    # Index the versions that File History keeps in $OF because their paths are long.
+    function Get-LongPathVersionKey([string]$RepositoryRoot) {
+        $keys = [Collections.Generic.HashSet[string]]::new()
+        $path = Join-Path $RepositoryRoot 'Data\$OF'
+        if (-not (Test-Path -LiteralPath $path)) { return , $keys }
+
+        # File names there are numbers, so identify a version by its size and modified time.
+        $options = [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; IgnoreInaccessible = $true; AttributesToSkip = 0 }
+        foreach ($file in [IO.DirectoryInfo]::new($path).EnumerateFiles('*', $options)) {
+            [void]$keys.Add("$($file.Length)|$($file.LastWriteTimeUtc.Ticks)")
+        }
+        , $keys
+    }
+
+    # Walk files under a root, pruning exclusions, .git, and linked directories.
+    function Get-WalkedFile([string]$Root, [string[]]$Exclusions, [datetime]$Deadline, [switch]$IncludeOneDrive) {
         $stack = [Collections.Generic.Stack[string]]::new()
         $stack.Push($Root)
 
@@ -244,14 +314,15 @@ $Helpers = {
             if ([datetime]::UtcNow -gt $Deadline) { return }
             $directory = $stack.Pop()
 
-            # Skip excluded folders, OneDrive content, and git internals.
+            # Skip excluded folders, git internals, and OneDrive content unless requested.
             if ($Exclusions | Where-Object { Test-PathUnder $directory $_ }) { continue }
-            if ($directory -like '*\OneDrive*' -or (Split-Path $directory -Leaf) -eq '.git') { continue }
+            if ((-not $IncludeOneDrive -and $directory -like '*\OneDrive*') -or (Split-Path $directory -Leaf) -eq '.git') { continue }
 
             $entries = try { [IO.DirectoryInfo]::new($directory).EnumerateFileSystemInfos() } catch { @() }
             foreach ($entry in $entries) {
                 if ($entry.Attributes -band [IO.FileAttributes]::Directory) {
-                    if (-not ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) { $stack.Push($entry.FullName) }
+                    # OneDrive folders are reparse points without a link target, so follow those but not links.
+                    if (-not ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -or ($IncludeOneDrive -and -not $entry.LinkTarget)) { $stack.Push($entry.FullName) }
                 }
                 else { $entry }
             }
@@ -324,6 +395,16 @@ $Helpers = {
         New-CheckResult 'Cadence' 'Critical' "No File History pass event for $([int]($age / 60)) minutes (limit $([int]($window / 60)))." 'Passes are not running. Check the fhsvc service and File History settings.'
     }
 
+    # Check whether the backup worker has hung since an earlier run.
+    function Test-BackupWorker([hashtable]$State, [datetime]$NowUtc) {
+        $current  = Get-BackupWorkerSample $NowUtc
+        $decision = Get-WorkerDecision $State.BackupWorker $current $NowUtc
+        $State.BackupWorker = $decision.Sample
+        $process  = if ($current) { "fhmanagew.exe PID $($current.ProcessId): " } else { '' }
+        $action   = if ($current) { "End the hung process first (Stop-Process -Id $($current.ProcessId) -Force), then run wfh." } else { '' }
+        New-CheckResult 'BackupWorker' $decision.State "$process$($decision.Reason)" $action
+    }
+
     # Verify an earlier canary write reached the repository, then write a new canary.
     function Test-CanaryState([object]$Config, [object]$Setting, [object[]]$Passes, [hashtable]$State, [datetime]$NowUtc) {
         $canary = Join-Path $Config.CanaryFolder 'canary.txt'
@@ -384,20 +465,29 @@ $Helpers = {
 
         $cache = @{}
         $total = 0
-        $missing = [Collections.Generic.List[string]]::new()
+        $missing = [Collections.Generic.List[IO.FileSystemInfo]]::new()
         foreach ($folder in @($Config.WatchedFolders)) {
-            foreach ($file in Get-WalkedFile $folder $Setting.Exclusions $deadline) {
+            foreach ($file in Get-WalkedFile $folder $Setting.Exclusions $deadline -IncludeOneDrive) {
+                # File History never saves these Windows and OneDrive marker files.
+                if ($file.Name -eq 'desktop.ini' -or $file.Name -like '.849C9593-*') { continue }
+
                 $ageHours = ($NowUtc - $file.LastWriteTimeUtc).TotalHours
                 if ($ageHours -lt 2 -or $ageHours -gt 24) { continue }
 
                 $total++
-                if (-not (Find-FileHistoryVersion $Config.RepositoryRoot $file.FullName $file.LastWriteTimeUtc $cache | Select-Object -First 1)) { $missing.Add($file.FullName) }
+                if (-not (Find-FileHistoryVersion $Config.RepositoryRoot $file.FullName $file.LastWriteTimeUtc $cache | Select-Object -First 1)) { $missing.Add($file) }
             }
+        }
+
+        # Look for the remaining files in the long-path store before calling them missing.
+        if ($missing.Count) {
+            $keys    = Get-LongPathVersionKey $Config.RepositoryRoot
+            $missing = @($missing | Where-Object { -not $keys.Contains("$($_.Length)|$($_.LastWriteTimeUtc.Ticks)") })
         }
 
         $truncated = [datetime]::UtcNow -gt $deadline
         $bad       = $missing.Count -gt 10 -or ($total -gt 0 -and $missing.Count / $total -gt 0.05)
-        $sample    = ($missing | Select-Object -First 3) -join '; '
+        $sample    = ($missing | Select-Object -First 3 -ExpandProperty FullName) -join '; '
         New-CheckResult 'EditedFiles' $(if ($bad) { 'Warning' } else { 'Healthy' }) "Edited files checked=$total; without a version=$($missing.Count); truncated=$truncated. $sample" 'Recently edited files are missing from File History. Run wfh once.'
     }
 
@@ -461,13 +551,13 @@ $Helpers = {
 
             if ($decision.Action -in 'Alert', 'Remind') {
                 if ($check.State -eq 'Critical') { $worst = 'Critical' }
-                $lines.Add("$($check.Name): $($check.Message) $($check.Action)")
+                $lines.Add("$(Get-AlertIcon $check.State) $($check.Name): $($check.Message) $($check.Action)")
             }
-            if ($decision.Action -eq 'Recover') { $lines.Add("$($check.Name) recovered.") }
+            if ($decision.Action -eq 'Recover') { $lines.Add("$(Get-AlertIcon $check.State) $($check.Name) recovered.") }
         }
 
         if ($lines.Count -and -not $NoToast) {
-            $title = if ($lines | Where-Object { $_ -notlike '*recovered.' }) { "File History: $worst" } else { 'File History: recovered' }
+            $title = if ($lines | Where-Object { $_ -notlike '*recovered.' }) { "$(Get-AlertIcon $worst) File History: $worst" } else { "$(Get-AlertIcon 'Healthy') File History: recovered" }
             Show-FileHistoryMonitorToast $title ($lines -join "`n")
         }
     }
@@ -507,6 +597,7 @@ $xml.LoadXml([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__DATA
         $checks  = [Collections.Generic.List[object]]::new()
 
         # Each check is isolated so one unreadable source cannot hide the others.
+        $checks.AddRange(@(Invoke-MonitorCheck 'BackupWorker'  { Test-BackupWorker $state $NowUtc }))
         $checks.AddRange(@(Invoke-MonitorCheck 'Configuration' { Test-ConfigurationState $config $setting }))
         $checks.AddRange(@(Invoke-MonitorCheck 'Target'        { Test-TargetState $config }))
         $checks.AddRange(@(Invoke-MonitorCheck 'TargetConfig'  { Test-TargetConfigState $config $setting }))
@@ -537,7 +628,7 @@ $xml.LoadXml([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__DATA
 
         New-Item -ItemType Directory -Path $StateRoot -Force | Out-Null
         Set-Content -LiteralPath $marker -Value $NowUtc.ToString('o')
-        Show-FileHistoryMonitorToast 'File History: monitor stopped' "The File History monitor has not run for $([int]$age) minutes. Check the '$TaskName' scheduled task."
+        Show-FileHistoryMonitorToast "$(Get-AlertIcon 'Critical') File History: monitor stopped" "The File History monitor has not run for $([int]$age) minutes. Check the '$TaskName' scheduled task."
     }
 
     # Register the monitor, heartbeat watcher, and weekly hazard scan tasks for the current user.
