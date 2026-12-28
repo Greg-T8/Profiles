@@ -3,7 +3,8 @@
     Run logon maintenance sequentially and present a consolidated report.
 
 .DESCRIPTION
-    Runs WinGet, PowerShell module, and npm maintenance in separate processes.
+    Runs WinGet, PowerShell module, and npm maintenance in separate processes, then
+    copies approved T3 Code settings into this repository for a manual review.
     Registers or removes the controller logon task when requested.
 
 .CONTEXT
@@ -15,6 +16,7 @@
 .NOTES
     Last Modified: 2026-12-28
     Revision History:
+        2026-12-28 - Add a stage that copies approved T3 Code settings into this repository.
         2026-12-28 - Write the log in CMTrace format so CMTrace Open shows it in columns.
         2026-12-21 - Launch the logon task through conhost --headless so no console window appears.
         2026-12-21 - Move the shared log folder from Roaming to Local AppData.
@@ -42,6 +44,7 @@ $Stages = @(
     @{ Name = 'WinGet'; Script = 'Invoke-WingetUpdates.ps1'; Arguments = ''; Completion = 'WinGet update completed' }
     @{ Name = 'PowerShell modules'; Script = 'Invoke-PowerShellModuleUpdates.ps1'; Arguments = '-AllModules'; Completion = 'PowerShell module maintenance completed' }
     @{ Name = 'Node packages'; Script = 'Invoke-NodePackageUpdates.ps1'; Arguments = ''; Completion = 'npm global update completed' }
+    @{ Name = 'T3 settings'; Script = 'Invoke-T3SettingsExport.ps1'; Arguments = ''; Completion = 'T3 settings export completed' }
 )
 
 # Load the shared CMTrace log writer.

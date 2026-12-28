@@ -45,3 +45,13 @@ OneMark/settings.config
 
 # Startup orchestrator tiers (machine-specific list of installed apps)
 PowerShell/Maintenance/StartupOrchestrator.json
+
+# T3 Code: allow only the files that Invoke-T3SettingsExport.ps1 checks
+/T3 Code/*
+!/T3 Code/README.md
+!/T3 Code/settings.json
+!/T3 Code/client-settings.json
+!/T3 Code/keybindings.json
+!/T3 Code/themes/
+/T3 Code/themes/*
+!/T3 Code/themes/*.json

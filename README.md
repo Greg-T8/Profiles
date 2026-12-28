@@ -145,6 +145,10 @@ ln -s ~/path/to/Profiles/VSCode/keybindings.json ~/.config/Code/User/keybindings
 
 The VS Code configuration includes custom keybindings, PowerShell and Markdown snippets, GitHub Copilot chat modes and instructions, and coding guidelines.
 
+### T3 Code
+
+The [T3 Code](T3%20Code/README.md) folder has my theme, keyboard shortcuts, and display settings. These are checked copies, not links. See its README for how to use the theme.
+
 ### Windows Terminal
 
 Windows Terminal stores its settings file at:
