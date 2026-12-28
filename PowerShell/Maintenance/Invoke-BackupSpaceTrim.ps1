@@ -30,8 +30,9 @@
     Greg Tate & coding agent
 
 .NOTES
-    Last Modified: 2026-12-24
+    Last Modified: 2026-12-28
     Revision History:
+        2026-12-28 - Add an Open alert log button to every toast.
         2026-12-24 - Trim old system images; allow a drive that holds only images.
         2026-12-19 - Add NotifyOnEveryRun status toast for quiet runs.
         2026-12-19 - Initial version
@@ -263,13 +264,14 @@ $Helpers = {
         Show-BackupSpaceTrimToast 'Backup drive: low space' ("{0} is {1}% free after trimming; target {2}%. Only the newest backups remain. Free space by hand or lower MinimumFreePercent." -f $Config.TargetDrive, $FreePercent, $Config.MinimumFreePercent)
     }
 
-    # Display a Windows toast through a hidden Windows PowerShell host.
+    # Display a Windows toast, with a button that opens the log, through a hidden Windows PowerShell host.
     function Show-BackupSpaceTrimToast([string]$Title, [string]$Message) {
         if ($NoToast -or $WhatIfPreference) { return }
 
         $safeTitle   = [Security.SecurityElement]::Escape($Title)
         $safeMessage = [Security.SecurityElement]::Escape($Message)
-        $markup      = "<toast duration='long'><visual><binding template='ToastGeneric'><text>$safeTitle</text><text>$safeMessage</text></binding></visual></toast>"
+        $safeLogUri  = [Security.SecurityElement]::Escape(([uri]$LogPath).AbsoluteUri)
+        $markup      = "<toast duration='long'><visual><binding template='ToastGeneric'><text>$safeTitle</text><text>$safeMessage</text></binding></visual><actions><action content='Open alert log' activationType='protocol' arguments='$safeLogUri'/></actions></toast>"
         $encoded     = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($markup))
         $scriptText  = @'
 $null = [Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime]

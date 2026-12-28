@@ -23,8 +23,9 @@
     Greg Tate & coding agent
 
 .NOTES
-    Last Modified: 2026-12-21
+    Last Modified: 2026-12-28
     Revision History:
+        2026-12-28 - Add an Open alert log button to every toast.
         2026-12-21 - Record C: USN journal position per canary write to test the journal-wrap hypothesis.
         2026-12-19 - Move state folder to _FileHistoryMonitor.
         2026-12-19 - Launch scheduled tasks through conhost --headless to hide the window.
@@ -461,11 +462,16 @@ $Helpers = {
         }
     }
 
-    # Display a Windows toast through a hidden Windows PowerShell host.
+    # Display a Windows toast, with a button that opens the log, through a hidden Windows PowerShell host.
     function Show-FileHistoryMonitorToast([string]$Title, [string]$Message) {
+        # Make sure the button has a file to open, even before the first monitor run.
+        if (-not (Test-Path -LiteralPath $LogPath)) { New-Item -ItemType File -Path $LogPath -Force | Out-Null }
+
+        # Escape the text and log link, then build the toast.
         $safeTitle   = [Security.SecurityElement]::Escape($Title)
         $safeMessage = [Security.SecurityElement]::Escape($Message)
-        $markup      = "<toast duration='long'><visual><binding template='ToastGeneric'><text>$safeTitle</text><text>$safeMessage</text></binding></visual></toast>"
+        $safeLogUri  = [Security.SecurityElement]::Escape(([uri]$LogPath).AbsoluteUri)
+        $markup      = "<toast duration='long'><visual><binding template='ToastGeneric'><text>$safeTitle</text><text>$safeMessage</text></binding></visual><actions><action content='Open alert log' activationType='protocol' arguments='$safeLogUri'/></actions></toast>"
         $encoded     = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($markup))
         $scriptText  = @'
 $null = [Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime]
