@@ -1,3 +1,11 @@
+-- ---------------------------------------------------------------------------
+-- Description   : Define native Neovim options, including Markdown word wrap
+-- Context       : Neovim profile — native Neovim editor behavior
+-- Author        : Greg Tate & coding agent
+-- Last Modified : 2026-12-29
+-- Revision History:
+--   2026-12-29 - Wrap Markdown files at word boundaries
+-- ---------------------------------------------------------------------------
 -- :help options
 vim.opt.backup = false                          -- creates a backup file
 vim.opt.clipboard = "unnamedplus"               -- allows neovim to access the system clipboard
@@ -40,3 +48,13 @@ vim.cmd "colorscheme tokyonight-night"
 vim.cmd "set whichwrap+=<,>,[,],h,l"
 vim.cmd [[set iskeyword+=-]]
 vim.cmd [[set formatoptions-=cro]] -- TODO: this doesn't seem to work
+
+-- Wrap Markdown at word boundaries and keep wrapped list text indented.
+vim.api.nvim_create_autocmd("FileType", {
+    pattern = "markdown",
+    callback = function()
+        vim.opt_local.wrap = true
+        vim.opt_local.linebreak = true
+        vim.opt_local.breakindent = true
+    end,
+})
