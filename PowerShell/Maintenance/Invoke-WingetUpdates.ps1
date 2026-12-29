@@ -77,8 +77,9 @@
     Greg Tate & coding agent
 
 .NOTES
-    Last Modified: 2026-12-28
+    Last Modified: 2026-12-29
     Revision History:
+        2026-12-29 - Update App Installer last and finish its registration, because WinGet cannot replace itself while its server is running.
         2026-12-28 - Write the log in CMTrace format so CMTrace Open shows it in columns.
         2026-12-22 - Upgrade user-scope portable packages through an unelevated on-demand task (WinGet 1.30 rejects them when elevated).
         2026-12-22 - Wait up to 30 seconds for the installed version to change, because some installers finish after WinGet returns.
@@ -129,6 +130,7 @@ $WinGetClientConfig = @{
     ModuleName      = 'Microsoft.WinGet.Client'
     PackageId       = 'Microsoft.AppInstaller'
     AppxPackageName = 'Microsoft.DesktopAppInstaller'
+    AppxFamilyName  = 'Microsoft.DesktopAppInstaller_8wekyb3d8bbwe'
     RequiredVersion = '1.29.280'
     InstallerUrl    = 'https://github.com/microsoft/winget-cli/releases/download/v1.29.280/Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle'
     InstallerSha256 = '0809FA9F52E395D6E7DE692331DCE847AC991952675116BB4D8AAE2DDCC20946'
@@ -1209,6 +1211,98 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
         return $result
     }
 
+    # Return the newest App Installer version that is on disk but not yet registered for the current user.
+    function Get-StagedWinGetUtilityVersion {
+        param(
+            [Parameter(Mandatory)]
+            [version]$InstalledVersion
+        )
+
+        # Listing staged packages needs elevation; without it, report nothing so the original error stands.
+        if (-not (Test-ElevatedSession)) {
+            return $null
+        }
+
+        return Get-AppxPackage -AllUsers -Name $WinGetClientConfig.AppxPackageName -ErrorAction Stop |
+            ForEach-Object { [version]"$($_.Version)" } |
+            Where-Object { $_ -gt $InstalledVersion } |
+            Sort-Object -Descending |
+            Select-Object -First 1
+    }
+
+    # Report whether a WinGet process that this run did not start is active.
+    function Test-OtherWinGetClient {
+        $processes = @(Get-CimInstance -ClassName Win32_Process -Filter "Name='winget.exe' OR Name='WindowsPackageManagerServer.exe'" -ErrorAction Stop)
+        $runStartedAt = (Get-Process -Id $PID).StartTime
+
+        # This run has no winget.exe left by now, and any server older than this process belongs to another client.
+        return @($processes | Where-Object { $_.Name -eq 'winget.exe' -or $_.CreationDate -lt $runStartedAt }).Count -gt 0
+    }
+
+    # Update App Installer, then register the staged version when WinGet's own server blocked the switch.
+    function Update-WinGetUtility {
+        param(
+            [Parameter(Mandatory)]
+            [psobject]$Package,
+
+            [Parameter(Mandatory)]
+            [string]$WinGetLogPath
+        )
+
+        $result = Update-PackageWithRestart -Package $Package -WinGetLogPath $WinGetLogPath
+        if ($result.Succeeded) {
+            return $result
+        }
+
+        $stagedVersion = $null
+        try {
+            # Keep the original error when no newer version was staged, because there is nothing to finish.
+            $installedVersion = [version]"$((Get-InstalledWinGetUtility).Version)"
+            $stagedVersion = Get-StagedWinGetUtilityVersion -InstalledVersion $installedVersion
+            if (-not $stagedVersion) {
+                return $result
+            }
+
+            # Closing the server would interrupt another client's install, so leave the switch for later.
+            if (Test-OtherWinGetClient) {
+                throw 'Another WinGet client is running.'
+            }
+
+            # The server stays up until this process exits, so close it as part of the registration.
+            "Registering staged App Installer $stagedVersion; the WinGet server will be closed." |
+                Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
+            Add-AppxPackage `
+                -RegisterByFamilyName `
+                -MainPackage $WinGetClientConfig.AppxFamilyName `
+                -ForceTargetApplicationShutdown `
+                -ErrorAction Stop
+
+            # Trust the registered version rather than the absence of an error.
+            $registeredVersion = [version]"$((Get-InstalledWinGetUtility).Version)"
+            if ($registeredVersion -lt $stagedVersion) {
+                throw "The registered version is still $registeredVersion."
+            }
+
+            return [pscustomobject]@{
+                Succeeded = $true
+                Line      = "  - $($Package.Name) [$($Package.Id)] ($installedVersion -> $registeredVersion)"
+            }
+        }
+        catch {
+            # Report the original failure alongside the reason when the staged version could not be determined.
+            if (-not $stagedVersion) {
+                "WARNING: Could not check for a staged App Installer version: $($_.Exception.Message)" |
+                    Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
+                return $result
+            }
+
+            return [pscustomobject]@{
+                Succeeded = $false
+                Line      = "WARNING: $($Package.Name) [$($Package.Id)] $stagedVersion is staged, registration pending: $($_.Exception.Message)"
+            }
+        }
+    }
+
     # Load the pinned WinGet client release when the pin is active, otherwise the newest installed release.
     function Import-WinGetClientModule {
         $pinState = Get-WinGetClientPinState
@@ -1468,7 +1562,7 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
                 # Apply upgrades one package at a time to preserve per-package status logging.
                 $packageResults = [System.Collections.Generic.List[object]]::new()
                 foreach ($package in $availableUpdates) {
-                    if ($package.Id -in $userScopeIds) {
+                    if ($package.Id -in $userScopeIds -or $package.Id -eq $WinGetClientConfig.PackageId) {
                         continue
                     }
 
@@ -1480,6 +1574,14 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
                     foreach ($userScopeResult in @(Invoke-UserScopePackageUpdate -Package $userScopePackages -WinGetLogPath $WinGetLogPath)) {
                         $packageResults.Add($userScopeResult)
                     }
+                }
+
+                # Update App Installer last, because finishing its update closes the WinGet server the other upgrades use.
+                $utilityPackage = $availableUpdates |
+                    Where-Object { $_.Id -eq $WinGetClientConfig.PackageId } |
+                    Select-Object -First 1
+                if ($utilityPackage) {
+                    $packageResults.Add((Update-WinGetUtility -Package $utilityPackage -WinGetLogPath $WinGetLogPath))
                 }
 
                 # Sort every package result into the updated or skipped groups for the summary.
@@ -1496,8 +1598,8 @@ $toast = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
                 # Write compact summary and grouped package result lines.
                 "Summary: $installedPackageCount packages checked, $successfulUpdates updated, $($skippedPackageLines.Count) skipped." | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
 
-                # Record individual failures so the controller can report partial results.
-                $skippedPackageLines | Where-Object { $_ -match '\(error:' } | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
+                # Record individual failures and pending registrations so the controller can report partial results.
+                $skippedPackageLines | Where-Object { $_ -match '\(error:|^WARNING:' } | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
 
                 if ($updatedPackageLines.Count -gt 0) {
                     'Updated packages:' | Write-CMTraceLog -Path $WinGetLogPath -Component 'WinGet'
