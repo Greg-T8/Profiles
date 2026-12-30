@@ -27,8 +27,9 @@
     Greg Tate & coding agent
 
 .NOTES
-    Last Modified: 2026-12-28
+    Last Modified: 2026-12-30
     Revision History:
+        2026-12-30 - Name each change and memory alert in the log, and label the memory figure.
         2026-12-28 - Write the log in CMTrace format so CMTrace Open shows it in columns.
         2026-12-28 - Add an Open alert log button to every toast.
         2026-12-25 - Initial version
@@ -237,6 +238,24 @@ $Helpers = {
         }
     }
 
+    # List the log lines for one collection: a summary, then each change and memory alert.
+    function New-CollectionLogEntry([object[]]$Item, [object[]]$Change, [object[]]$Increase, [object]$Memory) {
+        $changes = @($Change | Where-Object { $_ })
+        $summary = 'Collected {0} items ({1} watched), {2} change(s), {3} for a toast; RAM in use at scan time: {4} of {5} GB.' -f $Item.Count, @($Item | Where-Object Watched).Count, $changes.Count, @($changes | Where-Object Notify).Count, $Memory.UsedGB, $Memory.TotalGB
+        [pscustomobject]@{ Severity = 'Information'; Message = $summary }
+
+        # Put the changes that caused the toast first, and mark them as warnings so they stand out.
+        foreach ($entry in @($changes | Where-Object Notify) + @($changes | Where-Object { -not $_.Notify })) {
+            $severity = if ($entry.Notify) { 'Warning' } else { 'Information' }
+            [pscustomobject]@{ Severity = $severity; Message = '{0}: {1} ({2}) - {3}' -f $entry.Change, $entry.Name, $entry.Category, $entry.Path }
+        }
+
+        # Memory alerts also cause a toast.
+        foreach ($entry in $Increase | Where-Object { $_ }) {
+            [pscustomobject]@{ Severity = 'Warning'; Message = 'Memory increase: {0} uses {1:N0} MB (usually {2:N0} MB)' -f $entry.Name, $entry.MemoryMB, $entry.UsualMB }
+        }
+    }
+
     # Write the toast text, or return $null when nothing needs attention.
     function New-AlertText([object[]]$Change, [object[]]$Increase) {
         $lines = @(
@@ -339,8 +358,8 @@ $Helpers = {
     # Functions that save records, notify, and print.
 
     # Append a timestamped line to the log.
-    function Write-MonitorLog([string]$Message) {
-        Write-CMTraceLog -Message $Message -Path $LogPath -Component 'Startup monitor'
+    function Write-MonitorLog([string]$Message, [string]$Severity = 'Auto') {
+        Write-CMTraceLog -Message $Message -Path $LogPath -Component 'Startup monitor' -Severity $Severity
     }
 
     # Replace the saved scan in one step, so an interrupted run cannot leave half a file.
@@ -403,7 +422,7 @@ $xml.LoadXml([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__DATA
             $history  = if (Test-Path -LiteralPath $ImpactPath) { @(Import-Csv -LiteralPath $ImpactPath) } else { @() }
             $changes  = if ($before.Count) { @(Compare-StartupItem $before $items) } else { @() }
             $increase = @(Find-MemoryIncrease $impact $history $config)
-            Save-Collection $items $changes $impact $memory
+            Save-Collection $items $changes $increase $impact $memory
 
             # Report the first run once; after that, speak up only when something needs attention.
             $alert = New-AlertText $changes $increase
@@ -418,7 +437,7 @@ $xml.LoadXml([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__DATA
     }
 
     # Save the changes, the measurements, and the new scan.
-    function Save-Collection([object[]]$Item, [object[]]$Change, [object[]]$Impact, [object]$Memory) {
+    function Save-Collection([object[]]$Item, [object[]]$Change, [object[]]$Increase, [object[]]$Impact, [object]$Memory) {
         $stamp = (Get-Date).ToString('s')
         $Change |
             Where-Object { $_ } |
@@ -431,7 +450,7 @@ $xml.LoadXml([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__DATA
             Export-Csv -LiteralPath $ImpactPath -Append -Encoding utf8
 
         Save-Snapshot $Item
-        Write-MonitorLog ('Collected {0} items ({1} watched), {2} change(s), {3} for a toast; {4} GB in use.' -f $Item.Count, @($Item | Where-Object Watched).Count, @($Change | Where-Object { $_ }).Count, @($Change | Where-Object Notify).Count, $Memory.UsedGB)
+        foreach ($entry in New-CollectionLogEntry $Item $Change $Increase $Memory) { Write-MonitorLog $entry.Message $entry.Severity }
     }
 
     # Show the impact now and the latest logged changes, without saving anything.

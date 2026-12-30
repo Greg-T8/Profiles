@@ -149,6 +149,25 @@ Describe 'Find-MemoryIncrease' {
     }
 }
 
+Describe 'New-CollectionLogEntry' {
+    BeforeAll { $script:Memory = [pscustomobject]@{ UsedGB = 16.8; TotalGB = 64 } }
+
+    It 'names every change and memory alert, with the toast items first as warnings' {
+        $changes = @(
+            [pscustomobject]@{ Change = 'Removed'; Notify = $false; Category = 'Logon'; Name = 'Old'; Path = 'C:\old.exe' }
+            [pscustomobject]@{ Change = 'Added'; Notify = $true; Category = 'Packaged Apps'; Name = 'New'; Path = 'C:\new.exe' }
+        )
+        $lines = @(New-CollectionLogEntry @() $changes @([pscustomobject]@{ Name = 'app.exe'; MemoryMB = 900; UsualMB = 200 }) $Memory)
+        $lines.Severity | Should -Be @('Information', 'Warning', 'Information', 'Warning')
+        $lines[0].Message | Should -Match '2 change\(s\), 1 for a toast; RAM in use at scan time: 16.8 of 64 GB'
+        $lines[1].Message | Should -Be 'Added: New (Packaged Apps) - C:\new.exe'
+        $lines[3].Message | Should -Match 'app.exe uses 900 MB'
+    }
+    It 'writes only the summary when nothing changed' {
+        @(New-CollectionLogEntry @() @() @() $Memory).Count | Should -Be 1
+    }
+}
+
 Describe 'New-AlertText' {
     It 'is empty when nothing needs attention' {
         New-AlertText @() @() | Should -BeNullOrEmpty

@@ -28,7 +28,7 @@ Everything else is only logged: items signed as part of Windows, other Autoruns 
 
 ## Records
 
-`%LOCALAPPDATA%\_StartupMonitor\`: `snapshot.json` (last scan), `changes.csv` (every difference), `impact.csv` (measurements from each collection), `monitor.log`.
+`%LOCALAPPDATA%\_StartupMonitor\`: `snapshot.json` (last scan), `changes.csv` (every difference), `impact.csv` (measurements from each collection), `monitor.log` (a summary of each collection, then a line for each change and memory alert; the ones that caused a toast are warnings). The RAM figure in the summary is the whole PC's physical memory in use at that moment, not only that of startup programs.
 
 ## Limits
 
