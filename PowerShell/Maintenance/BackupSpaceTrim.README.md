@@ -13,7 +13,7 @@ sudo pwsh -File .\Invoke-BackupSpaceTrim.ps1 -Register    # create the scheduled
 .\Invoke-BackupSpaceTrim.ps1 -Unregister                  # remove it
 ```
 
-Task: `\Custom Tasks\Trim Windows Backup Space`. Runs daily at 5:00 AM as the current user with highest privileges, through `conhost --headless` (no window). It runs at the next logon if the PC was off. The Windows Backup schedule is Sundays at 6:00 AM, so the trim runs first.
+Task: `\Custom Tasks\Trim Windows Backup Space`. Runs daily at 5:00 AM as the current user with highest privileges, through `conhost --headless` (no window). It runs at the next logon if the PC was off. The Windows Backup schedule is daily at 7:00 AM (checked 2026-12-31), so the trim runs first.
 
 ## Rules
 
@@ -23,9 +23,19 @@ Task: `\Custom Tasks\Trim Windows Backup Space`. Runs daily at 5:00 AM as the cu
 - System images are trimmed after the backup sets, oldest first, one at a time, with `wbadmin delete backup`. They are deleted only while the drive is below `MinimumFreePercent`, down to `MinimumImagesToKeep` (currently 2). The newest image is never deleted. To also cap the count when space is fine, set `MaximumImagesToKeep` above 0; 0 (the current value) means no limit.
 - Only images of this computer are touched. Images of other computers and all other content on the drive are never deleted.
 
+## Backup check
+
+Before trimming, each run checks Windows Backup itself and sends one toast listing any problem. It repeats on every run until fixed.
+
+- The last run failed, was canceled, or skipped files. This comes from the `Windows Backup` events in the Application log: 4097 start, 4098 success, 4099 to 4104 canceled or failed, 4106 files skipped.
+- The last run started at least 6 hours ago and has no result.
+- The newest system image is missing or older than `MaximumImageAgeHours` (48, for a daily backup; raise it if the backup schedule becomes less frequent, or set 0 to turn this check off).
+
+The check runs with the trim at 5:00 AM and the backup runs at 7:00 AM, so a failure is reported up to 22 hours later. After the PC has been off for more than two days, the age alert can appear once before the catch-up backup finishes.
+
 ## Settings
 
-`BackupSpaceTrim.json`: `TargetDrive`, `ExpectedVolumeLabel`, `BackupRoot`, `MinimumFreePercent`, `WarningFreePercent` (warn once when free space falls below this; keep it above `MinimumFreePercent`), `MinimumSetsToKeep`, `MaximumImagesToKeep`, `MinimumImagesToKeep`, `ReminderHours` (how often the "target not met" toast may repeat), `NotifyOnEveryRun` (also toast when a run deletes nothing; useful while confirming the task works; currently `false`).
+`BackupSpaceTrim.json`: `TargetDrive`, `ExpectedVolumeLabel`, `BackupRoot`, `MinimumFreePercent`, `WarningFreePercent` (warn once when free space falls below this; keep it above `MinimumFreePercent`), `MinimumSetsToKeep`, `MaximumImagesToKeep`, `MinimumImagesToKeep`, `MaximumImageAgeHours`, `ReminderHours` (how often the "target not met" toast may repeat), `NotifyOnEveryRun` (also toast when a run deletes nothing; useful while confirming the task works; currently `false`).
 
 ## Alerts and evidence
 
@@ -37,4 +47,4 @@ Windows has no supported command-line equivalent of Manage Space for file backup
 
 ## Tests
 
-`Invoke-Pester .\Invoke-BackupSpaceTrim.Tests.ps1` covers set-name parsing, the trim plan (order, stop point, kept sets, unmet target), the image rules (low space, optional maximum, minimum), and the backup-in-progress window.
+`Invoke-Pester .\Invoke-BackupSpaceTrim.Tests.ps1` covers set-name parsing, the trim plan (order, stop point, kept sets, unmet target), the image rules (low space, optional maximum, minimum), the backup check, and the backup-in-progress window.

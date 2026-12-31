@@ -90,6 +90,38 @@ Describe 'ConvertFrom-WbadminVersion' {
     }
 }
 
+Describe 'Get-BackupProblem' {
+    BeforeAll {
+        $script:Now = [datetime]::new(2026, 12, 31, 11, 0, 0, [DateTimeKind]::Utc)
+        $script:Fresh = @([pscustomobject]@{ Stamp = $Now.AddHours(-22) }, [pscustomobject]@{ Stamp = $Now.AddDays(-9) })
+
+        # Build events in record order, one minute apart, from the given age.
+        function New-TestEvent([int[]]$Id, [double]$HoursAgo = 22) {
+            $record = 0
+            foreach ($item in $Id) { $record++; [pscustomobject]@{ Id = $item; RecordId = $record; TimeCreated = $Now.AddHours(-$HoursAgo).AddMinutes($record).ToLocalTime(); Message = "event $item" } }
+        }
+    }
+    It 'reports nothing after a success, even when an earlier run failed' {
+        Get-BackupProblem (New-TestEvent 4097, 4104, 4097, 4098) $Fresh $Now 48 | Should -BeNullOrEmpty
+    }
+    It 'reports result event <_>' -ForEach 4099, 4100, 4101, 4102, 4103, 4104 {
+        Get-BackupProblem (New-TestEvent 4097, 4098, 4097, $_) $Fresh $Now 48 | Should -BeLike "Last backup failed*event $_"
+    }
+    It 'reports skipped files on either side of the success event' {
+        Get-BackupProblem (New-TestEvent 4097, 4106, 4098) $Fresh $Now 48 | Should -BeLike 'Last backup is incomplete*'
+        Get-BackupProblem (New-TestEvent 4097, 4098, 4106) $Fresh $Now 48 | Should -BeLike 'Last backup is incomplete*'
+    }
+    It 'reports an unfinished run only after six hours' {
+        Get-BackupProblem (New-TestEvent 4097, 4098, 4097) $Fresh $Now 48 | Should -BeLike '*never finished.'
+        Get-BackupProblem (New-TestEvent 4097 1) $Fresh $Now 48 | Should -BeNullOrEmpty
+    }
+    It 'reports an old or missing image, unless the limit is 0' {
+        Get-BackupProblem @() @($Fresh[1]) $Now 48 | Should -BeLike 'The newest system image is 216 hours old*'
+        Get-BackupProblem @() @() $Now 48 | Should -BeLike 'No system image*'
+        Get-BackupProblem @() @() $Now 0 | Should -BeNullOrEmpty
+    }
+}
+
 Describe 'Test-SpaceNearTarget' {
     It 'is true only from the target up to the warning line' {
         Test-SpaceNearTarget 25 20 25 | Should -BeFalse

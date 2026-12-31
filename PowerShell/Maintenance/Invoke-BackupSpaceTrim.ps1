@@ -25,6 +25,10 @@
     falls below WarningFreePercent, and warn when the target cannot be met
     with the backups that remain.
 
+    Each run also checks Windows Backup itself, and sends a toast when the
+    last backup failed, was canceled, skipped files, or never finished, or
+    when the newest image is older than MaximumImageAgeHours.
+
 .CONTEXT
     Personal PowerShell profile - backup drive maintenance
 
@@ -34,6 +38,7 @@
 .NOTES
     Last Modified: 2026-12-31
     Revision History:
+        2026-12-31 - Alert when the last Windows Backup run failed or the newest image is too old.
         2026-12-31 - Warn once when free space nears the target; toast every failure.
         2026-12-31 - Trim images only when space is low unless a maximum is set; log why each backup is deleted.
         2026-12-28 - Write the log in CMTrace format so CMTrace Open shows it in columns.
@@ -147,6 +152,33 @@ $Helpers = {
         "image limit: more than $MaximumImagesToKeep images, $FreePercent% free"
     }
 
+    # List what is wrong with Windows Backup: a bad or unfinished last run, or an image that is too old.
+    function Get-BackupProblem([object[]]$Events, [object[]]$Images, [datetime]$NowUtc, [double]$MaximumImageAgeHours) {
+        $ordered = @($Events | Sort-Object RecordId)
+        $start   = $ordered | Where-Object Id -eq 4097 | Select-Object -Last 1
+        $results = @($ordered | Where-Object { $_.Id -in 4098, 4099, 4100, 4101, 4102, 4103, 4104 -and (-not $start -or $_.RecordId -gt $start.RecordId) })
+        $skipped = $ordered | Where-Object { $_.Id -eq 4106 -and (-not $start -or $_.RecordId -gt $start.RecordId) } | Select-Object -Last 1
+
+        # Judge the last run by its final result, or by its start time when it has none.
+        if ($results.Count -and $results[-1].Id -ne 4098) {
+            'Last backup failed ({0:MMM d h:mm tt}): {1}' -f $results[-1].TimeCreated, "$($results[-1].Message)".Trim()
+        }
+        elseif ($skipped) {
+            'Last backup is incomplete ({0:MMM d h:mm tt}): {1}' -f $skipped.TimeCreated, "$($skipped.Message)".Trim()
+        }
+        elseif ($start -and -not $results.Count -and ($NowUtc - $start.TimeCreated.ToUniversalTime()).TotalHours -ge 6) {
+            'The backup that started {0:MMM d h:mm tt} never finished.' -f $start.TimeCreated
+        }
+
+        # An age limit of 0 turns the age check off.
+        if ($MaximumImageAgeHours -le 0) { return }
+        $newest = $Images | Sort-Object Stamp | Select-Object -Last 1
+        if (-not $newest) { return 'No system image of this computer was found.' }
+
+        $age = ($NowUtc - $newest.Stamp).TotalHours
+        if ($age -gt $MaximumImageAgeHours) { 'The newest system image is {0:N0} hours old (limit {1:N0}).' -f $age, $MaximumImageAgeHours }
+    }
+
     # Test whether free space is near the target: below the warning line but not below the target.
     function Test-SpaceNearTarget([double]$FreePercent, [double]$MinimumFreePercent, [double]$WarningFreePercent) {
         $FreePercent -ge $MinimumFreePercent -and $FreePercent -lt $WarningFreePercent
@@ -207,6 +239,12 @@ $Helpers = {
     function Get-ImageVersion([object]$Config) {
         if (-not (Test-Path -LiteralPath (Get-ImageRoot $Config))) { return }
         ConvertFrom-WbadminVersion (Invoke-Wbadmin @('get', 'versions', "-backupTarget:$($Config.TargetDrive)", "-machine:$env:COMPUTERNAME"))
+    }
+
+    # Read the Windows Backup start and result events; an empty log is not an error.
+    function Get-BackupEvent {
+        try { Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Windows Backup' } -MaxEvents 50 -ErrorAction Stop }
+        catch { if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*') { throw } }
     }
 
     # Test whether this computer's image files were written recently, which means an image is in progress.
@@ -309,6 +347,20 @@ $Helpers = {
         Show-BackupSpaceTrimToast 'Backup drive: space getting low' ("{0} is {1}% free. The oldest backups are deleted once it falls below {2}%." -f $Config.TargetDrive, $FreePercent, $Config.MinimumFreePercent)
     }
 
+    # Check Windows Backup, report any problem, and return the problems found.
+    function Invoke-BackupHealthCheck([object]$Config) {
+        $problems = @(Get-BackupProblem @(Get-BackupEvent) @(Get-ImageVersion $Config) ([datetime]::UtcNow) ([double]$Config.MaximumImageAgeHours))
+        Write-Host ("Windows Backup: {0}" -f $(if ($problems) { $problems -join ' ' } else { 'healthy.' }))
+
+        # A preview only prints the result.
+        if ($problems -and -not $WhatIfPreference) {
+            New-Item -ItemType Directory -Path $StateRoot -Force | Out-Null
+            foreach ($problem in $problems) { Write-CMTraceLog -Message "Backup problem: $problem" -Path $LogPath -Component 'Backup check' -Severity Error }
+            Show-BackupSpaceTrimToast 'Windows Backup needs attention' ($problems -join ' ')
+        }
+        $problems
+    }
+
     # Display a Windows toast, with a button that opens the log, through a hidden Windows PowerShell host.
     function Show-BackupSpaceTrimToast([string]$Title, [string]$Message) {
         if ($NoToast -or $WhatIfPreference) { return }
@@ -358,7 +410,10 @@ $xml.LoadXml([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__DATA
         $config = Get-BackupSpaceTrimConfig
 
         $volume = Get-BackupVolume $config
-        $sets   = @(Get-BackupSet $config.BackupRoot)
+
+        # Check backup health first, so a hung backup is reported even though it blocks the trim.
+        $problems = @(Invoke-BackupHealthCheck $config)
+        $sets     = @(Get-BackupSet $config.BackupRoot)
 
         # Never delete while Windows Backup is writing to the drive.
         if ((Test-BackupRunning $sets) -or (Test-RecentImageWrite $config 15)) {
@@ -398,6 +453,7 @@ $xml.LoadXml([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__DATA
             Remaining          = @($sets | Where-Object { $_.Name -notin $deleted } | ForEach-Object { $_.Name })
             RemainingImages    = @($images.Id | Where-Object { $_ -notin $deletedImages })
             TargetMet          = $targetMet
+            BackupProblems     = $problems
         }
 
         # A preview leaves no trace; a real run records its result.
