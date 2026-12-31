@@ -90,6 +90,51 @@ Describe 'ConvertFrom-WbadminVersion' {
     }
 }
 
+Describe 'Test-SpaceNearTarget' {
+    It 'is true only from the target up to the warning line' {
+        Test-SpaceNearTarget 25 20 25 | Should -BeFalse
+        Test-SpaceNearTarget 24.9 20 25 | Should -BeTrue
+        Test-SpaceNearTarget 20 20 25 | Should -BeTrue
+        Test-SpaceNearTarget 19.9 20 25 | Should -BeFalse
+    }
+    It 'is false when no warning line is set' {
+        Test-SpaceNearTarget 21 20 $null | Should -BeFalse
+    }
+}
+
+Describe 'Send-SpaceWarning' {
+    BeforeEach {
+        # Set it in the local scope: a script-scoped value is hidden by the dot-sourced one, which is the real path.
+        $WarningPath = Join-Path $TestDrive 'space-warning.txt'
+        Remove-Item $WarningPath -ErrorAction SilentlyContinue
+        $script:Config = [pscustomobject]@{ TargetDrive = 'L:'; MinimumFreePercent = 20; WarningFreePercent = 25 }
+        Mock Show-BackupSpaceTrimToast {}
+        Mock Write-TrimLog {}
+    }
+    It 'warns once, then again only after space recovers' {
+        Send-SpaceWarning 24 $Config $false
+        Send-SpaceWarning 23 $Config $false
+        Should -Invoke Show-BackupSpaceTrimToast -Times 1 -Exactly
+        Send-SpaceWarning 30 $Config $false
+        Send-SpaceWarning 24 $Config $false
+        Should -Invoke Show-BackupSpaceTrimToast -Times 2 -Exactly
+    }
+    It 'stays quiet when a deletion was already reported' {
+        Send-SpaceWarning 21 $Config $true
+        $WarningPath | Should -BeLike "$TestDrive*"
+        $WarningPath | Should -Exist
+        Send-SpaceWarning 21 $Config $false
+        Should -Invoke Show-BackupSpaceTrimToast -Times 0 -Exactly
+    }
+}
+
+Describe 'Get-ImageTrimReason' {
+    It 'names low space or the image limit' {
+        Get-ImageTrimReason 19.9 20 0 | Should -Be 'low space: 19.9% free, target 20%'
+        Get-ImageTrimReason 83.9 20 2 | Should -Be 'image limit: more than 2 images, 83.9% free'
+    }
+}
+
 Describe 'Get-NextImageToTrim' {
     BeforeAll {
         # Out of order on purpose, across a year boundary.
@@ -103,6 +148,14 @@ Describe 'Get-NextImageToTrim' {
     }
     It 'goes down to the minimum when space is low' {
         (Get-NextImageToTrim @($Images | Where-Object Id -ne '12/24/2026-22:20') 39.9 40 2 1).Id | Should -Be '12/27/2026-12:00'
+    }
+    It 'deletes nothing without a maximum when space is fine' {
+        Get-NextImageToTrim $Images 83.9 20 0 2 | Should -BeNullOrEmpty
+        Get-NextImageToTrim $Images 20 20 $null 2 | Should -BeNullOrEmpty
+    }
+    It 'deletes the oldest without a maximum when space is low, down to the minimum' {
+        (Get-NextImageToTrim $Images 19.9 20 0 2).Id | Should -Be '12/24/2026-22:20'
+        Get-NextImageToTrim @($Images | Where-Object Id -ne '12/24/2026-22:20') 19.9 20 0 2 | Should -BeNullOrEmpty
     }
     It 'never deletes the only image, even with a minimum of zero' {
         Get-NextImageToTrim @($Images[0]) 1 40 0 0 | Should -BeNullOrEmpty

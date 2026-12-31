@@ -10,9 +10,10 @@
     set that receives incremental backups) are never deleted.
 
     System images are trimmed with "wbadmin delete backup", one version at a
-    time, oldest first, for this computer only. At most MaximumImagesToKeep
-    images stay. While the drive is below MinimumFreePercent, more are
-    removed, down to MinimumImagesToKeep. The newest image is never deleted.
+    time, oldest first, for this computer only, and only while the drive is
+    below MinimumFreePercent, down to MinimumImagesToKeep. A
+    MaximumImagesToKeep above 0 also caps the count when space is fine.
+    The newest image is never deleted.
 
     Only folders named "Backup Set YYYY-MM-DD HHMMSS" directly under
     BackupRoot are candidates. The run stops without deleting anything when
@@ -20,8 +21,9 @@
     is running. Deleting a set requires elevation, so the scheduled task runs
     with highest privileges. Use -WhatIf to preview the plan.
 
-    Desktop toasts report deletions and warn when the target cannot be met
-    with the sets that remain.
+    Desktop toasts report deletions and failures, warn once when free space
+    falls below WarningFreePercent, and warn when the target cannot be met
+    with the backups that remain.
 
 .CONTEXT
     Personal PowerShell profile - backup drive maintenance
@@ -30,8 +32,10 @@
     Greg Tate & coding agent
 
 .NOTES
-    Last Modified: 2026-12-28
+    Last Modified: 2026-12-31
     Revision History:
+        2026-12-31 - Warn once when free space nears the target; toast every failure.
+        2026-12-31 - Trim images only when space is low unless a maximum is set; log why each backup is deleted.
         2026-12-28 - Write the log in CMTrace format so CMTrace Open shows it in columns.
         2026-12-28 - Add an Open alert log button to every toast.
         2026-12-24 - Trim old system images; allow a drive that holds only images.
@@ -53,6 +57,7 @@ $ConfigPath  = Join-Path $PSScriptRoot 'BackupSpaceTrim.json'
 $StatusPath  = Join-Path $StateRoot 'status.json'
 $LogPath     = Join-Path $StateRoot 'trim.log'
 $MarkerPath  = Join-Path $StateRoot 'unmet-alert.txt'
+$WarningPath = Join-Path $StateRoot 'space-warning.txt'
 $TaskPath    = '\Custom Tasks\'
 $TaskName    = 'Trim Windows Backup Space'
 $SetPattern  = '^Backup Set (\d{4})-(\d{2})-(\d{2}) (\d{2})(\d{2})(\d{2})$'
@@ -68,7 +73,13 @@ $Main = {
     Confirm-Elevation
     if ($Register) { Register-BackupSpaceTrimTask; return }
 
-    Invoke-BackupSpaceTrim
+    # Log and toast any failure, then let the scheduled task report it too.
+    try { Invoke-BackupSpaceTrim }
+    catch {
+        Write-TrimLog "Failed: $($_.Exception.Message)"
+        Show-BackupSpaceTrimToast 'Backup trim failed' $_.Exception.Message
+        throw
+    }
 }
 
 $Helpers = {
@@ -119,13 +130,26 @@ $Helpers = {
     }
 
     # Choose the next image to delete, or return $null when the remaining images should stay.
+    # A maximum of 0 means no count limit, so images are deleted only when space is low.
     function Get-NextImageToTrim([object[]]$Images, [double]$FreePercent, [double]$MinimumFreePercent, [int]$MaximumImagesToKeep, [int]$MinimumImagesToKeep) {
         $minimum = [math]::Max(1, $MinimumImagesToKeep)
-        $maximum = [math]::Max($minimum, $MaximumImagesToKeep)
+        $maximum = if ($MaximumImagesToKeep -gt 0) { [math]::Max($minimum, $MaximumImagesToKeep) } else { [int]::MaxValue }
         $limit   = if ($FreePercent -lt $MinimumFreePercent) { $minimum } else { $maximum }
         if (@($Images).Count -le $limit) { return $null }
 
         @($Images | Sort-Object Stamp)[0]
+    }
+
+    # Describe why an image is deleted: low space, or more images than the maximum.
+    function Get-ImageTrimReason([double]$FreePercent, [double]$MinimumFreePercent, [int]$MaximumImagesToKeep) {
+        if ($FreePercent -lt $MinimumFreePercent) { return "low space: $FreePercent% free, target $MinimumFreePercent%" }
+
+        "image limit: more than $MaximumImagesToKeep images, $FreePercent% free"
+    }
+
+    # Test whether free space is near the target: below the warning line but not below the target.
+    function Test-SpaceNearTarget([double]$FreePercent, [double]$MinimumFreePercent, [double]$WarningFreePercent) {
+        $FreePercent -ge $MinimumFreePercent -and $FreePercent -lt $WarningFreePercent
     }
 
     # Test whether any backup set was written recently, which means a backup is in progress.
@@ -268,6 +292,23 @@ $Helpers = {
         Show-BackupSpaceTrimToast 'Backup drive: low space' ("{0} is {1}% free after trimming; target {2}%. Only the newest backups remain. Free space by hand or lower MinimumFreePercent." -f $Config.TargetDrive, $FreePercent, $Config.MinimumFreePercent)
     }
 
+    # Warn once when free space nears the target, and re-arm after it recovers above the warning line.
+    function Send-SpaceWarning([double]$FreePercent, [object]$Config, [bool]$AlreadyNotified) {
+        if ($FreePercent -ge [double]$Config.WarningFreePercent) {
+            Remove-Item -LiteralPath $WarningPath -Force -ErrorAction SilentlyContinue
+            return
+        }
+        if (-not (Test-SpaceNearTarget $FreePercent $Config.MinimumFreePercent $Config.WarningFreePercent)) { return }
+        if (Test-Path -LiteralPath $WarningPath) { return }
+
+        # Record the warning; a deletion toast in the same run already reported the free space.
+        Set-Content -LiteralPath $WarningPath -Value (Get-Date).ToString('o')
+        if ($AlreadyNotified) { return }
+
+        Write-TrimLog "Space warning: $FreePercent% free, target $($Config.MinimumFreePercent)%."
+        Show-BackupSpaceTrimToast 'Backup drive: space getting low' ("{0} is {1}% free. The oldest backups are deleted once it falls below {2}%." -f $Config.TargetDrive, $FreePercent, $Config.MinimumFreePercent)
+    }
+
     # Display a Windows toast, with a button that opens the log, through a hidden Windows PowerShell host.
     function Show-BackupSpaceTrimToast([string]$Title, [string]$Message) {
         if ($NoToast -or $WhatIfPreference) { return }
@@ -305,7 +346,8 @@ $xml.LoadXml([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__DATA
 
             # Record each confirmed deletion before looking for the next one.
             if (-not (Remove-ImageVersion -Image $next -Config $Config)) { break }
-            Write-TrimLog "Deleted image $($next.Id) UTC of $env:COMPUTERNAME."
+            $reason = Get-ImageTrimReason $free ([double]$Config.MinimumFreePercent) ([int]$Config.MaximumImagesToKeep)
+            Write-TrimLog "Deleted image $($next.Id) UTC of $env:COMPUTERNAME ($reason)."
             $next.Id
             $images = @($images | Where-Object Id -ne $next.Id)
         }
@@ -315,15 +357,8 @@ $xml.LoadXml([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__DATA
     function Invoke-BackupSpaceTrim {
         $config = Get-BackupSpaceTrimConfig
 
-        # Turn guard failures into a logged, toasted, non-destructive stop.
-        try { $volume = Get-BackupVolume $config }
-        catch {
-            Write-TrimLog "Stopped: $($_.Exception.Message)"
-            Show-BackupSpaceTrimToast 'Backup trim stopped' $_.Exception.Message
-            throw
-        }
-
-        $sets = @(Get-BackupSet $config.BackupRoot)
+        $volume = Get-BackupVolume $config
+        $sets   = @(Get-BackupSet $config.BackupRoot)
 
         # Never delete while Windows Backup is writing to the drive.
         if ((Test-BackupRunning $sets) -or (Test-RecentImageWrite $config 15)) {
@@ -339,21 +374,15 @@ $xml.LoadXml([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__DATA
         foreach ($set in $plan.Delete) {
             if (Remove-BackupSet -Set $set) {
                 $deleted.Add($set.Name)
-                Write-TrimLog ('Deleted {0} ({1:N1} GB).' -f $set.Path, ($set.Bytes / 1GB))
+                Write-TrimLog ('Deleted {0} ({1:N1} GB; low space: {2}% free before the trim, target {3}%).' -f $set.Path, ($set.Bytes / 1GB), $plan.CurrentFreePercent, $config.MinimumFreePercent)
             }
         }
 
         # Trim images after the file backup sets, then measure the result.
-        try {
-            $images        = @(Get-ImageVersion $config)
-            $deletedImages = @(Invoke-ImageTrim $config)
-        }
-        catch {
-            Write-TrimLog "Image trim failed: $($_.Exception.Message)"
-            Show-BackupSpaceTrimToast 'Image trim failed' $_.Exception.Message
-            throw
-        }
-        Write-Host ("Images of {0}: {1} found, {2} deleted, keep {3} to {4}." -f $env:COMPUTERNAME, $images.Count, $deletedImages.Count, $config.MinimumImagesToKeep, $config.MaximumImagesToKeep)
+        $images        = @(Get-ImageVersion $config)
+        $deletedImages = @(Invoke-ImageTrim $config)
+        $maximumText = if ([int]$config.MaximumImagesToKeep -gt 0) { $config.MaximumImagesToKeep } else { 'no limit' }
+        Write-Host ("Images of {0}: {1} found, {2} deleted; minimum {3}, maximum {4}." -f $env:COMPUTERNAME, $images.Count, $deletedImages.Count, $config.MinimumImagesToKeep, $maximumText)
         foreach ($name in $deletedImages) { $deleted.Add("image $name") }
 
         $after = Get-Volume -DriveLetter $config.TargetDrive.TrimEnd(':', '\')
@@ -377,6 +406,8 @@ $xml.LoadXml([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__DATA
         Write-TrimStatus $status
         if (-not $deleted.Count -and $targetMet) { Write-TrimLog "No trim needed: $($status.FreePercentAfter)% free." }
         if ($deleted.Count) { Show-BackupSpaceTrimToast 'Backup drive trimmed' ("Deleted {0}. {1} is now {2}% free." -f ($deleted -join ', '), $config.TargetDrive, $status.FreePercentAfter) }
+
+        Send-SpaceWarning $freeAfter $config ($deleted.Count -gt 0)
 
         # Confirm a quiet run when every-run notifications are on.
         if (-not $deleted.Count -and $targetMet -and $config.NotifyOnEveryRun) {

@@ -3,9 +3,10 @@
   "ExpectedVolumeLabel": "Image Backup",
   "BackupRoot": "L:\\%COMPUTERNAME%",
   "MinimumFreePercent": 20,
+  "WarningFreePercent": 25,
   "MinimumSetsToKeep": 1,
-  "MaximumImagesToKeep": 2,
-  "MinimumImagesToKeep": 1,
+  "MaximumImagesToKeep": 0,
+  "MinimumImagesToKeep": 2,
   "ReminderHours": 24,
-  "NotifyOnEveryRun": true
+  "NotifyOnEveryRun": false
 }

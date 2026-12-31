@@ -20,21 +20,21 @@ Task: `\Custom Tasks\Trim Windows Backup Space`. Runs daily at 5:00 AM as the cu
 - The unit of deletion is a whole `Backup Set YYYY-MM-DD HHMMSS` folder under `BackupRoot`, oldest first. Each set is one full backup plus its incrementals, so a set is deleted whole or not at all, as Manage Space does.
 - The newest `MinimumSetsToKeep` sets (at least 1, the active set) are never deleted.
 - Nothing is deleted when the drive label is not `ExpectedVolumeLabel`, neither `BackupRoot` nor this computer's image folder has the Windows Backup media marker, the `AutomaticBackup` task is running, or any set or image was written in the last 15 minutes.
-- System images are trimmed after the backup sets, oldest first, one at a time, with `wbadmin delete backup`. At most `MaximumImagesToKeep` stay. Below `MinimumFreePercent`, more are removed, down to `MinimumImagesToKeep`. The newest image is never deleted.
+- System images are trimmed after the backup sets, oldest first, one at a time, with `wbadmin delete backup`. They are deleted only while the drive is below `MinimumFreePercent`, down to `MinimumImagesToKeep` (currently 2). The newest image is never deleted. To also cap the count when space is fine, set `MaximumImagesToKeep` above 0; 0 (the current value) means no limit.
 - Only images of this computer are touched. Images of other computers and all other content on the drive are never deleted.
 
 ## Settings
 
-`BackupSpaceTrim.json`: `TargetDrive`, `ExpectedVolumeLabel`, `BackupRoot`, `MinimumFreePercent`, `MinimumSetsToKeep`, `MaximumImagesToKeep`, `MinimumImagesToKeep`, `ReminderHours` (how often the "target not met" toast may repeat), `NotifyOnEveryRun` (also toast when a run deletes nothing; useful while confirming the task works, then set to `false`).
+`BackupSpaceTrim.json`: `TargetDrive`, `ExpectedVolumeLabel`, `BackupRoot`, `MinimumFreePercent`, `WarningFreePercent` (warn once when free space falls below this; keep it above `MinimumFreePercent`), `MinimumSetsToKeep`, `MaximumImagesToKeep`, `MinimumImagesToKeep`, `ReminderHours` (how often the "target not met" toast may repeat), `NotifyOnEveryRun` (also toast when a run deletes nothing; useful while confirming the task works; currently `false`).
 
 ## Alerts and evidence
 
-Toasts: a status toast on every run when `NotifyOnEveryRun` is on, one after each deletion, one when a guard stops the run, and a reminder every `ReminderHours` when only the kept sets remain and the drive is still under target. Evidence: `%LOCALAPPDATA%\_BackupSpaceTrim\` (`status.json`, `trim.log`). A `-WhatIf` run writes nothing.
+Toasts: a status toast on every run when `NotifyOnEveryRun` is on, one after a run that deletes backups, one when a run fails or a guard stops it, one when free space falls below `WarningFreePercent` (not repeated until it recovers above that line), and a reminder every `ReminderHours` when only the kept sets remain and the drive is still under target. Evidence: `%LOCALAPPDATA%\_BackupSpaceTrim\` (`status.json`, `trim.log`). The log gives the reason for each deletion: low space or the image limit. A `-WhatIf` run writes nothing.
 
 ## Limits
 
-Windows has no supported command-line equivalent of Manage Space for file backups, so the script deletes the set folders directly. After the first real trim, open Manage space > View backups to confirm the deleted period is gone. `wbadmin delete backup` was Server-only in older Windows versions; it is present in Windows 11 26H2 (checked 2026-12-24). A backup runs before the next trim, so the drive briefly holds one image more than the maximum.
+Windows has no supported command-line equivalent of Manage Space for file backups, so the script deletes the set folders directly. After the first real trim, open Manage space > View backups to confirm the deleted period is gone. `wbadmin delete backup` was Server-only in older Windows versions; it is present in Windows 11 26H2 (checked 2026-12-24). A backup runs before the next trim, so the drive can briefly dip below the free-space target, or hold one image more than the maximum if one is set.
 
 ## Tests
 
-`Invoke-Pester .\Invoke-BackupSpaceTrim.Tests.ps1` covers set-name parsing, the trim plan (order, stop point, kept sets, unmet target), and the backup-in-progress window.
+`Invoke-Pester .\Invoke-BackupSpaceTrim.Tests.ps1` covers set-name parsing, the trim plan (order, stop point, kept sets, unmet target), the image rules (low space, optional maximum, minimum), and the backup-in-progress window.
